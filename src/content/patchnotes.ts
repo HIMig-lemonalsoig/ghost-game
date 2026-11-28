@@ -12,6 +12,18 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.21", date: "2026-11-28", title: "In the Thick of It", kanji: "戦",
+    summary: "Sixteen ultimates got a new in-fight look, picked by players, and every effect lasts exactly as long as its ult.",
+    lines: [
+      ["new", "Shinobi: you become a dark silhouette trailing faint afterimages. Ronin: a red debt tag hangs over each branded foe and counts down 3, 2, 1. Yamabushi: golden cracks glow across your stone skin, flaring with every hit it soaks up."],
+      ["new", "Arashi: arrows streak down through the rain where you aim and splash where they land. Hatamoto: a golden dome covers the banner, its edge rippling like cloth. Kunoichi: silk ribbons and petals follow each afterimage."],
+      ["new", "Kagebushi: shadow tendrils whip out at every foe you hit, and the screen edges darken, deeper with every kill that feeds it. Raijin: your weapon crackles with blue lightning for the whole 6 seconds."],
+      ["new", "Yuki-onna: frozen foes sit inside an ice shell that shatters into shards when they die. Sohei: every prayer pulse is a golden ring of written prayers. Kappa: the wave has a foaming crest with fish leaping from it, and leaves puddles where it drops its catch."],
+      ["new", "Kabuki: crits flash a red-and-white kumadori face on the foe, and the spotlight dims as the 5 seconds run out. Bakuto: the two dice float above you showing the roll; a jackpot rains gold koban, a low roll cracks the dice."],
+      ["new", "Rikishi: the ring's rope glows, each stomp cracks the ground with a dust shockwave and a big 1, 2, 3 count. Sumi-e: the ink tiger wobbles like wet brush strokes and drips ink. Onmyoji: a ring of paper talismans orbits the vortex and burns away one by one as the 5 seconds count down."],
+    ],
+  },
+  {
     version: "3.20", date: "2026-11-28", title: "Sixteen Stages", kanji: "舞台",
     summary: "Sixteen ultimates now have their own cutscene, built from the players' picks.",
     lines: [

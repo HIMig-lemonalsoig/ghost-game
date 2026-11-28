@@ -1,6 +1,7 @@
 // Consolidated game engine and supporting systems. No React dependencies.
 import { HAND_TRACKS, HOLD_HAND, fitHand } from "./handtracks";
 import { SCENES, propDrawer, type SceneCtx } from "./cutscenes";
+import { updateUltFx, drawUltFxUnder, drawUltFxOver, drawUltFxScreen, onCritFx, onHitFx, onShadowKillFx, onStoneHitFx, onTideDropFx, resetUltFx } from "./ultfight";
 import { loadSprites, spritesReady, drawChar, classChar, frameCount, hasAnim, hasBody, drawItem, drawProp, frameAnchor, type Anim as SprAnim, type CharId, type Variant as SprVariant } from "./sprites";
 import { drawCrestCursor } from "./cursor";
 import { Fx, hueOf } from "./fx";
@@ -4621,7 +4622,7 @@ export class GhostGame {
         this.perks.critChance += 0.15;
         break;
       case "teppo": case "takajo": case "karakuri": case "bakuto": case "rikishi": case "sumie":
-        resetNewClasses(this);
+        resetNewClasses(this); resetUltFx(this);
         startNewClass(this, this.stats.classId);   // STEP 5
         break;
       case "sohei":
@@ -7616,6 +7617,7 @@ export class GhostGame {
     if (this.ultShadowConsumeTimer > 0) {
       // Shadow Consume feeds on kills: each one extends it.
       this.ultShadowConsumeTimer = Math.min(12, this.ultShadowConsumeTimer + 0.6);
+      onShadowKillFx(this);
       this.fx.smoke(e.pos.x, e.pos.y, 3, 30, 8, 260, 30);
     }
     if (this.stats.classId === "kitsune" && Math.random() < 0.25) {
@@ -7908,6 +7910,7 @@ export class GhostGame {
       const ratio = e.hp / e.maxHp;
       if (ratio <= this.perks.executionerThreshold) dmg *= this.perks.executionerMul;
     }
+    onHitFx(this, e);
     // Crit
     let isCrit = false;
     const critChance = critFromPoints(this.perks.critChance + (this.stats.buffLuckRemaining > 0 ? 0.4 : 0) + (this.hawkEyeT > 0 ? 0.05 : 0));
@@ -7915,6 +7918,7 @@ export class GhostGame {
     if (this.forceCrit || this.ultFinaleTimer > 0 || fortuneActive(this) || (critChance > 0 && Math.random() < critChance)) {
       dmg *= this.critMultiplier();
       isCrit = true;
+      onCritFx(this, e);
       if (this.perks.critMark) e.critMarkUntil = this.elapsed + 3;
       if (this.perks.deathBlossom && !this.blossomGuard && this.elapsed - this.lastBlossom > 0.15) this.queueBlossom(e, dmg);
       if (this.hasDuo("duo_venom") && e.poisonRemaining > 0) dmg *= 2;   // DUO Venom Strike
@@ -8103,6 +8107,7 @@ export class GhostGame {
   // assassin dashes and final-boss patterns.
   applyEnemyHit(e: Enemy | null, baseDamage: number, source?: string) {
     if (this.player.invuln > 0) return;
+    if (this.ultMountainTimer > 0) onStoneHitFx(this);
     if (this.ultMountainTimer > 0 || this.ultBloodRageTimer > 0 || this.ultShadowStepTimer > 0) return;
     // Deflect stance blocks EVERY enemy attack — dashes, explosions, slams,
     // hazards and fire included — and reflects damage when there's an attacker.
@@ -10238,13 +10243,16 @@ export class GhostGame {
     this.drawPickupRadius();
     drawNewClasses(this, ctx);   // STEP 5: hawks, turrets, tiger, ink, volleys
     drawUltUnder(this, ctx);   // ult visual pass 2: signature ground effects
+    drawUltFxUnder(this, ctx);
     this.drawUltAura();
     this.drawPlayer();
     drawUltOver(this, ctx);    // ult visual pass 2: signature effects on top
+    drawUltFxOver(this, ctx);
     this.drawA11yCues();
     this.drawPhantomDance();
     this.drawClassEntities();
     this.drawSecondaries();
+    drawUltFxScreen(this, ctx);
 
     // Phase 2 — ability VFX in world space (under VFX pool so sparks land on top).
     this.groundSlashes.draw(ctx);
@@ -10716,7 +10724,7 @@ export class GhostGame {
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = gl;
       ctx.beginPath(); ctx.arc(0, -R * 1.6, R * 4.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
-    drawChar(ctx, id, anim, { frame, loop, flip: sp.face < 0, height: R * 4.4, flash: p.hitFlash > 0 ? 0.6 : 0, variant: "base", held,
+    drawChar(ctx, id, anim, { frame, loop, flip: sp.face < 0, height: R * 4.4, flash: p.hitFlash > 0 ? 0.6 : 0, variant: this.ultShadowStepTimer > 0 ? "shade" : "base", held,
       outline: fox > 0 ? { color: `hsl(${30 + 12 * Math.sin(now * 9)}, 100%, 60%)`, alpha: Math.min(1, fox * 1.6), width: 1.6 + Math.sin(now * 16) } : undefined,
       dye: this.look ? lookDye(this.look) : undefined, layers: this.look ? spriteLayers(this.look, now, sp.mv, view) : undefined });
     ctx.restore();
@@ -12753,6 +12761,23 @@ export class GhostGame {
       }
       ctx.lineTo(-60, tw.width / 2);
       ctx.closePath(); ctx.fill();
+      // the curling crest and its foam
+      const te = this.elapsed;
+      ctx.strokeStyle = "hsla(190, 90%, 96%, 0.95)"; ctx.lineWidth = 5; ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let k = 0; k <= 20; k++) { const yy = -tw.width / 2 + (k / 20) * tw.width, xx = 16 + Math.sin(te * 10 + k * 0.5) * 6; k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+      ctx.stroke();
+      ctx.fillStyle = "hsla(190, 100%, 97%, 0.9)";
+      for (let k = 0; k < 26; k++) { const yy = -tw.width / 2 + ((k * 37) % 100) / 100 * tw.width, xx = 18 + ((te * 60 + k * 13) % 30) - 12; ctx.beginPath(); ctx.arc(xx, yy, 2 + (k % 3), 0, Math.PI * 2); ctx.fill(); }
+      // fish leaping out of the wave
+      for (let k = 0; k < 4; k++) {
+        const ph = (te * 1.4 + k * 0.25) % 1, yy = -tw.width / 2 + (0.15 + k * 0.23) * tw.width, xx = -20 + ph * 50, hh = Math.sin(ph * Math.PI) * 26;
+        ctx.save(); ctx.translate(xx, yy - hh); ctx.rotate(-0.6 + ph * 1.2 + Math.PI / 2);
+        ctx.fillStyle = k % 2 ? "hsl(15, 75%, 58%)" : "hsl(210, 25%, 75%)";
+        ctx.beginPath(); ctx.ellipse(0, 0, 3.5, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(-4, 12); ctx.lineTo(4, 12); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
     }
     // Blizzard (Yuki-onna)
@@ -12963,6 +12988,7 @@ export class GhostGame {
       if (e.webbedRemaining > 0) e.webbedRemaining = Math.max(0, e.webbedRemaining - dt);
     }
     updateUltTrail(this, dt);   // ult visual pass 2
+    updateUltFx(this, dt);      // ult fight effects (round 3)
     updateNewClasses(this, dt);   // STEP 5
     this.hawkEyeT = Math.max(0, this.hawkEyeT - dt);
     this.resolveBlossoms();
@@ -13142,6 +13168,7 @@ export class GhostGame {
         for (const id of tw.carried) {
           const e = this.enemies.find(o => o.id === id && o.state !== "dead");
           if (!e) continue;
+          onTideDropFx(this, e.pos.x, e.pos.y);
           this.dealDamage(e, this.ultDmg(10) * (this.hasUltPerk("ultc_kappa") ? 2 : 1), tw.ang, 80);
           e.slowRemaining = Math.max(e.slowRemaining, 4);
         }

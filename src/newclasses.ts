@@ -1,4 +1,5 @@
 import { drawChar, hasBody, spritesReady } from "./sprites";
+import { onDiceFx, onStompFx } from "./ultfight";
 // ─── Step 5 classes (2026-11-27) ─────────────────────────────────────────────
 // Six playstyles the roster didn't have (docs/CONTENT_RESEARCH.md C4 / C5e):
 //   teppo   Teppō        matchlock gunner   — every 4th shot is a piercing matchlock blast · ult: Three Ranks Fire (volley lane ×3)
@@ -51,7 +52,7 @@ export function castNewUlt(g: any, cls: string): boolean {
       return true;
     case "bakuto": rollFate(g); return true;
     case "rikishi":
-      st.stomps = g.hasUltPerk("ultc_rikishi") ? 4 : 3; st.stompT = 0.25; p.invuln = Math.max(p.invuln, 1.2);
+      st.stomps = g.hasUltPerk("ultc_rikishi") ? 4 : 3; st.stompT = 0.25; st.stompN = 0; p.invuln = Math.max(p.invuln, 1.2);
       return true;
     case "sumie": {
       const t = mkPet("tiger", p.pos.x + Math.cos(p.facing) * 50, p.pos.y + Math.sin(p.facing) * 50, true, g.hasUltPerk("ultc_sumie") ? 8 : 6);
@@ -66,6 +67,7 @@ export function castNewUlt(g: any, cls: string): boolean {
 function rollFate(g: any) {
   const st = S(g), p = g.player;
   const d1 = 1 + Math.floor(Math.random() * 6), d2 = 1 + Math.floor(Math.random() * 6), sum = d1 + d2;
+  onDiceFx(g, d1, d2);
   g.flash(`🎲 ${d1} + ${d2} = ${sum}${sum <= 5 ? " · Thunder of Heaven" : sum <= 8 ? " · Fortune's Edge" : " · Jackpot!"}`);
   if (sum <= 5) {   // lightning on every foe near you, twice
     for (let k = 0; k < 2; k++) for (const e of g.enemies) {
@@ -196,6 +198,7 @@ export function updateNewClasses(g: any, dt: number) {
     }
     if (st.stompT <= 0) {
       st.stomps--; st.stompT = 0.6;
+      st.stompN = (st.stompN ?? 0) + 1; onStompFx(g, st.stompN);
       for (const e of g.enemies) {
         if (e.state === "dead" || Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y) > R + e.size) continue;
         g.dealDamage(e, g.ultDmg(14), Math.atan2(e.pos.y - p.pos.y, e.pos.x - p.pos.x), e.isBoss ? 30 : 160);

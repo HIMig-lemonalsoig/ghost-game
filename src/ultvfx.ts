@@ -49,7 +49,7 @@ export function drawUltUnder(g: any, ctx: Ctx) {
 
   // ── Kabuki: stage spotlight — everything else dims, you're centre stage.
   if (g.ultFinaleTimer > 0) {
-    const fade = Math.min(1, g.ultFinaleTimer / 0.4);
+    const max = g.uf?.finaleMax || 5, fade = Math.min(1, g.ultFinaleTimer / 0.4) * (0.35 + 0.65 * Math.min(1, g.ultFinaleTimer / max));   // dims as the 5s run out
     const cx = g.cameraX, cy = g.cameraY, W = g.width, H = g.height, SR = 150;
     ctx.save();
     ctx.globalAlpha = 0.42 * Math.max(0, Math.min(1, fade));
@@ -155,7 +155,11 @@ export function drawUltUnder(g: any, ctx: Ctx) {
     }
     for (const q of trail) {
       const a = Math.max(0, q.life);
-      if (q.kind === "shadow") {   // Shinobi: violet afterimages
+      if (q.kind === "shadow" && g.useSprites && g.spriteBodyDrawn) {   // Shinobi: faint dark copies of you
+        g.ghostLook = { variant: "shade", outline: "hsl(275, 80%, 60%)", moving: true };
+        g.drawPlayerGhost(q.x, q.y, q.ang, a * 0.55, 0, 1);
+        g.ghostLook = null;
+      } else if (q.kind === "shadow") {   // Shinobi: violet afterimages
         ctx.globalAlpha = a * 0.9;
         ctx.fillStyle = "hsla(270, 60%, 30%, 0.8)";
         ctx.beginPath(); ctx.arc(q.x, q.y, R, 0, TAU); ctx.fill();
@@ -258,7 +262,7 @@ export function drawUltOver(g: any, ctx: Ctx) {
   }
 
   // ── Raijin: Heaven's Drum — the ring of taiko drums, crackling between them.
-  if (g.ultThunderTimer > 0) {
+  if (g.ultThunderTimer > 0 && !g.spriteBodyDrawn) {   // (pixel bodies: the weapon crackles instead, see ultfight.ts)
     const N = 8, DR = R + 40;
     const pts: { x: number; y: number }[] = [];
     for (let i = 0; i < N; i++) {
