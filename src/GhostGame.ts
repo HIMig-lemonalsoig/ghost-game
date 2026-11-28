@@ -10667,7 +10667,20 @@ export class GhostGame {
     const view = anim === "RunUp" || anim === "IdleUp" ? "back" : anim === "RunDown" || anim === "IdleDown" ? "front" : "side";
     let held: Parameters<typeof drawChar>[3]["held"];
     this.sprHeld = false;
-    if (bare && hasAnim(id, "Bare_Chop")) {
+    const wSet = bare ? `W_${(p.attackAnim > 0 && p.swingWeaponId) ? p.swingWeaponId : bareW}_` : "";
+    if (bare && hasAnim(id, `${wSet}Idle` as SprAnim)) {
+      // This weapon is drawn into the character's own art (like the katana): no overlay needed.
+      const W = (n: string) => `${wSet}${n}` as SprAnim;
+      this.sprHeld = true;
+      if (p.attackAnim > 0 && p.swingWeaponId && hasAnim(id, W("Atk"))) {
+        anim = W("Atk"); frame = (1 - p.attackAnim) * frameCount(id, anim); loop = false;
+      } else if (sp.fireClip && (hasAnim(id, W("Atk")) || hasAnim(id, `Bare_${sp.fireClip}` as SprAnim))) {
+        anim = hasAnim(id, W("Atk")) ? W("Atk") : `Bare_${sp.fireClip}` as SprAnim;
+        frame = (sp.fireT / sp.fireDur) * frameCount(id, anim); loop = false;
+      } else if (anim === "Run" || anim === "RunUp" || anim === "RunDown" || anim === "IdleUp" || anim === "IdleDown") {
+        anim = hasAnim(id, W(anim)) ? W(anim) : anim === "Run" && hasAnim(id, W("Run")) ? W("Run") : `Bare_${anim}` as SprAnim;
+      } else { anim = W("Idle"); frame = t * 8; loop = true; }
+    } else if (bare && hasAnim(id, "Bare_Chop")) {
       // Hand-tracked clips: a motion made for each kind of weapon, with the weapon drawn in the hand.
       const w = bareW!;
       let track: string | null = null, rest: "side" | "front" | "back" = "side";

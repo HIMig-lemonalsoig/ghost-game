@@ -12,6 +12,15 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.22", date: "2026-11-28", title: "Part of the Warrior", kanji: "一体",
+    summary: "On the Samurai body, nine weapons are now drawn into the character itself, the way the katana always was.",
+    lines: [
+      ["new", "Ōdachi, war axe, twin sai, flame spear, tate shield, kusarigama, yumi, war fan and jutte each have their own pixel-art stance, run and attack on the Samurai body: the weapon is part of the drawing, carried the whole time and used with its own motion (a two-handed chop, a double sai stab, a lunging spear thrust, a shield bash, a whirling chain throw, a full bow draw, a fan that snaps open as it sweeps)."],
+      ["change", "Kunai, shuriken, smoke bombs, caltrops, the crossbow and the blowgun keep the hand-held version: they are too small to read when drawn into the body, so they stay in the fist where you can see them."],
+      ["change", "The other bodies (Commander, Archer, Kitsune, Karasu, Tengu) still use the hand-held version for now."],
+    ],
+  },
+  {
     version: "3.21", date: "2026-11-28", title: "In the Thick of It", kanji: "戦",
     summary: "Sixteen ultimates got a new in-fight look, picked by players, and every effect lasts exactly as long as its ult.",
     lines: [
