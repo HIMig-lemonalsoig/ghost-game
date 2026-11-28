@@ -12,6 +12,20 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.20", date: "2026-11-28", title: "Sixteen Stages", kanji: "舞台",
+    summary: "Sixteen ultimates now have their own cutscene, built from the players' picks.",
+    lines: [
+      ["new", "Ronin: the blade is drawn across the palm and the blood drips into three red debt seals."],
+      ["new", "Yamabushi: a conch shell is blown as a mountain range rises behind. Arashi: the bow points to the sky, storm clouds roll in and lightning lights the archer, then the rain starts."],
+      ["new", "Hatamoto: the clan banner unfurls as war drums hit. Kunoichi: a fan hides half her face, and three coloured silhouettes step out, glitching from the speed."],
+      ["new", "Kagebushi: darkness spreads from the feet and swallows the body until only red eyes are left. Raijin: a ring of taiko drums is struck one by one, each hit sparking lightning."],
+      ["new", "Yuki-onna: she breathes frost across the screen as her kimono turns to ice. Sohei: a bronze prayer wheel spins while its sutra lights up, glyph by glyph."],
+      ["new", "Kappa: a bow spills the water from its head dish into a river that rolls across the screen. Kabuki: the striped curtain pulls open, the clappers crack, and the camera pushes in on the mie pose."],
+      ["new", "Bakuto: the dice cup slams down on a tatami mat and the dice tumble out showing the roll. Rikishi: salt is thrown into the ring, then the high stomp cracks the clay."],
+      ["new", "Sumi-e Painter: a tiger is painted stroke by stroke, blinks, and leaps off the paper. Onmyoji: a five-point seal draws itself in light and paper talismans fly out."],
+    ],
+  },
+  {
     version: "3.19.2", date: "2026-11-28", title: "Fitting Steel", kanji: "寸",
     summary: "Weapons are sized to the body that holds them, and the first one-of-a-kind ult cutscene.",
     lines: [

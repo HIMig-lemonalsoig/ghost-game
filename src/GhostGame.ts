@@ -3959,6 +3959,7 @@ export class GhostGame {
   shakeScale = 1;
   fx = new Fx();
   ultCutscene: { t: number; dur: number } | null = null;
+  ultCutsceneSeed = 0;   // fixed per cutscene so random-looking scene details hold still
   roninDebt: { ids: number[]; t: number; dmg: number } | null = null;
   beamPos: Vec2 = { x: 0, y: 0 };
   ultBlizzardTimer = 0;
@@ -13841,11 +13842,14 @@ export class GhostGame {
     const scene = this.useSprites && spritesReady() ? SCENES[cid] : undefined;
     const slide = scene ? 0 : (1 - easeOut(Math.min(1, k / 0.22))) * -W * 0.35;
     const sc: SceneCtx | null = scene ? {
-      ctx, W, H, k, t: this.elapsed, hue, cx, cy, S, prop: propDrawer(ctx),
+      ctx, W, H, k, t: this.elapsed, hue, cx, cy, S, prop: propDrawer(ctx), seed: this.ultCutsceneSeed,
       drawCharacter: (o) => {
         ctx.save(); ctx.globalAlpha *= o.alpha ?? 1;
-        const s2 = S * (o.scale ?? 1);
-        this.drawCutsceneCharacter(ctx, cx + (o.dx ?? 0), cy + (o.dy ?? 0), s2, f, hue, style.pose);
+        const s2 = S * (o.scale ?? 1), x = cx + (o.dx ?? 0), y = cy + (o.dy ?? 0);
+        if (o.clip) { ctx.beginPath(); ctx.rect(0, o.clip[0], W, o.clip[1] - o.clip[0]); ctx.clip(); }
+        if (o.rot) { const fy = y + 13 * s2; ctx.translate(x, fy); ctx.rotate(o.rot); ctx.translate(-x, -fy); }
+        if (o.filter) ctx.filter = o.filter;
+        this.drawCutsceneCharacter(ctx, x, y, s2, f, hue, style.pose);
         ctx.restore();
       },
     } : null;
@@ -13859,7 +13863,7 @@ export class GhostGame {
     }
     if (scene && sc) {
       const fr = scene.frame?.(sc) ?? {};
-      if ((fr.alpha ?? 1) > 0) sc.drawCharacter({ dx: fr.dx ?? 0, dy: fr.dy ?? 0, scale: fr.scale ?? 1, alpha: fr.alpha ?? 1 });
+      if ((fr.alpha ?? 1) > 0 && !fr.hide) sc.drawCharacter(fr);
       scene.front?.(sc);
     } else this.drawCutsceneCharacter(ctx, cx + slide + f.dx * S, cy + f.dy * S, S, f, hue, style.pose);
 
@@ -14151,7 +14155,7 @@ export class GhostGame {
     if (this.hasUltPerk("ult_refund_r")) this.stats.ultCharge = this.stats.ultMax * 0.25;   // ULTPERK Echoing Soul
     audio.play("timeSlowSwell");
     if (this.ultCutscenes) {
-      this.ultCutscene = { t: 0, dur: 1.35 };
+      this.ultCutscene = { t: 0, dur: 1.35 }; this.ultCutsceneSeed = Math.random() * 1000;
     } else {
       const cls = getClass(this.stats.classId);
       this.fx.ultimate(this.player.pos.x, this.player.pos.y, cls.ultKanji, cls.ultName, hueOf(cls.accent), this.player.pos);
