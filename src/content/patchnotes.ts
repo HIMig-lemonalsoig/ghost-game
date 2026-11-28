@@ -12,6 +12,15 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.19.2", date: "2026-11-28", title: "Fitting Steel", kanji: "寸",
+    summary: "Weapons are sized to the body that holds them, and the first one-of-a-kind ult cutscene.",
+    lines: [
+      ["fix", "Held weapons were too big for the pixel-art bodies (the ōdachi was as tall as the character). Every weapon is now sized against the body: the ōdachi is a long two-hander, the axe mid-length, fans, jutte and sai fit in one hand. Evolved art no longer draws a third longer than the base weapon."],
+      ["new", "Ult cutscenes can now be one of a kind per class, with their own props, camera and timing."],
+      ["new", "Shinobi — Shadow Step: the camera pushes in on the mask, a kunai is flicked straight at you, and a puff of smoke leaves only two glowing eyes under a crescent moon."],
+    ],
+  },
+  {
     version: "3.19.1", date: "2026-11-28", title: "Every Hand", kanji: "手",
     summary: "All six pixel-art bodies now hold every weapon in their fist, with the same per-weapon motions as the Samurai.",
     lines: [

@@ -1,5 +1,6 @@
 // Consolidated game engine and supporting systems. No React dependencies.
 import { HAND_TRACKS, HOLD_HAND, fitHand } from "./handtracks";
+import { SCENES, propDrawer, type SceneCtx } from "./cutscenes";
 import { loadSprites, spritesReady, drawChar, classChar, frameCount, hasAnim, hasBody, drawItem, drawProp, frameAnchor, type Anim as SprAnim, type CharId, type Variant as SprVariant } from "./sprites";
 import { drawCrestCursor } from "./cursor";
 import { Fx, hueOf } from "./fx";
@@ -843,9 +844,11 @@ const THROWN = new Set<SecondaryId>(["kunai", "shuriken_wheel", "smoke_bomb", "t
 const AIMED = new Set<SecondaryId>(["yumi", "crossbow", "blowgun"]);
 const THRUSTS = new Set<SecondaryId>(["flame_spear", "twin_sai"]);
 /** On-body length of each weapon's art when held by a pixel body. */
+// Sized against the pixel body (about 62 world px tall): the ōdachi is ~0.8 of a body, the axe ~0.6,
+// one-hand weapons ~0.35–0.4, the spear a little shorter than the body.
 const BARE_LEN: Partial<Record<SecondaryId, number>> = {
-  yumi: 46, crossbow: 34, blowgun: 40, kunai: 20, shuriken_wheel: 18, smoke_bomb: 16, tetsubishi: 16, kusarigama: 28,
-  tessen: 28, jutte: 30, ono: 42, twin_sai: 30, odachi: 64, tate: 30, flame_spear: 66,
+  yumi: 44, crossbow: 28, blowgun: 34, kunai: 18, shuriken_wheel: 16, smoke_bomb: 14, tetsubishi: 14, kusarigama: 22,
+  tessen: 22, jutte: 25, ono: 36, twin_sai: 22, odachi: 50, tate: 30, flame_spear: 56,
 };
 
 export const isRangedSecondary = (id: SecondaryId): boolean =>
@@ -10734,7 +10737,8 @@ export class GhostGame {
 
   /** A weapon in a hand-tracked pixel body's fist: grip on (x, y), turned to `ang` (local px, facing right). */
   private drawHeldWeapon(ctx: CanvasRenderingContext2D, w: SecondaryId, x: number, y: number, ang: number, track: string | null) {
-    const len = BARE_LEN[w] ?? 34, evo = this.isEvolved(w);
+    const evo = this.isEvolved(w);
+    const len = (BARE_LEN[w] ?? 30) / (evo ? 1.35 : 1);   // evolved art is drawn on the diagonal, so it spans ~1.35× its box
     const prop = !evo ? HELD_PROP[w] : undefined;
     ctx.save();
     ctx.translate(x, y);
@@ -13831,12 +13835,21 @@ export class GhostGame {
     bg.addColorStop(1, `hsla(${hue}, 60%, 8%, 0)`);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
-    drawMotif(ctx, style.motif, W, H, k, hue, cx, cy);
-
     // Character, sliding in, performing the pose.
     const S = Math.min(W, H) / 150;
     const f = poseFrame(style.pose, k);
-    const slide = (1 - easeOut(Math.min(1, k / 0.22))) * -W * 0.35;
+    const scene = this.useSprites && spritesReady() ? SCENES[cid] : undefined;
+    const slide = scene ? 0 : (1 - easeOut(Math.min(1, k / 0.22))) * -W * 0.35;
+    const sc: SceneCtx | null = scene ? {
+      ctx, W, H, k, t: this.elapsed, hue, cx, cy, S, prop: propDrawer(ctx),
+      drawCharacter: (o) => {
+        ctx.save(); ctx.globalAlpha *= o.alpha ?? 1;
+        const s2 = S * (o.scale ?? 1);
+        this.drawCutsceneCharacter(ctx, cx + (o.dx ?? 0), cy + (o.dy ?? 0), s2, f, hue, style.pose);
+        ctx.restore();
+      },
+    } : null;
+    if (scene && sc) scene.back?.(sc); else drawMotif(ctx, style.motif, W, H, k, hue, cx, cy);
     if (style.motif === "mirror") {
       for (const off of [-1, 1]) {
         ctx.save(); ctx.globalAlpha = vis * 0.3;
@@ -13844,7 +13857,11 @@ export class GhostGame {
         ctx.restore();
       }
     }
-    this.drawCutsceneCharacter(ctx, cx + slide + f.dx * S, cy + f.dy * S, S, f, hue, style.pose);
+    if (scene && sc) {
+      const fr = scene.frame?.(sc) ?? {};
+      if ((fr.alpha ?? 1) > 0) sc.drawCharacter({ dx: fr.dx ?? 0, dy: fr.dy ?? 0, scale: fr.scale ?? 1, alpha: fr.alpha ?? 1 });
+      scene.front?.(sc);
+    } else this.drawCutsceneCharacter(ctx, cx + slide + f.dx * S, cy + f.dy * S, S, f, hue, style.pose);
 
     // Strike flash
     if (k >= STRIKE && k < STRIKE + 0.09) {
