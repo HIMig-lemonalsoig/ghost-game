@@ -1,5 +1,5 @@
 // Consolidated game engine and supporting systems. No React dependencies.
-import { HAND_TRACKS, HOLD_HAND } from "./handtracks";
+import { HAND_TRACKS, HOLD_HAND, fitHand } from "./handtracks";
 import { loadSprites, spritesReady, drawChar, classChar, frameCount, hasAnim, hasBody, drawItem, drawProp, frameAnchor, type Anim as SprAnim, type CharId, type Variant as SprVariant } from "./sprites";
 import { drawCrestCursor } from "./cursor";
 import { Fx, hueOf } from "./fx";
@@ -10671,7 +10671,7 @@ export class GhostGame {
         if (anim === "Run" || anim === "RunUp" || anim === "RunDown" || anim === "IdleUp" || anim === "IdleDown") {
           if (hasAnim(id, `Bare_${anim}`)) anim = `Bare_${anim}`;
         } else { anim = "Bare_Idle"; frame = t * 8; loop = true; }
-        rest = anim === "Bare_RunUp" || anim === "Bare_IdleUp" ? "back" : anim === "Bare_RunDown" || anim === "Bare_IdleDown" ? "front" : "side";
+        rest = /RunUp|IdleUp/.test(anim) ? "back" : /RunDown|IdleDown/.test(anim) ? "front" : "side";
       }
       const firingBaked = !!sp.fireClip && !HAND_TRACKS[sp.fireClip] && anim === `Bare_${sp.fireClip}`;
       if (!firingBaked) {
@@ -10682,8 +10682,8 @@ export class GhostGame {
         held = {
           behind: rest === "back",
           at: (f) => {
-            if (track) { const k = HAND_TRACKS[track][Math.min(f, HAND_TRACKS[track].length - 1)]; return k[2] === null ? null : [k[0], k[1], k[2]]; }
-            const a = frameAnchor(id, animNow, f), h = HOLD_HAND[rest];
+            if (track) { const k = HAND_TRACKS[track][Math.min(f, HAND_TRACKS[track].length - 1)]; if (k[2] === null) return null; const q = fitHand(id, k[0], k[1]); return [q[0], q[1], k[2]]; }
+            const a = frameAnchor(id, animNow, f), h = fitHand(id, HOLD_HAND[rest][0], HOLD_HAND[rest][1]);
             const dx = a && r0 ? a.cx - r0.cx : 0, dy = a && r0 ? a.feet - r0.feet : 0;
             return [h[0] + dx, h[1] + dy, HOLD_ANGLE[rest](wpn)];
           },

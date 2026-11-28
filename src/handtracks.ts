@@ -13,3 +13,12 @@ export const HAND_TRACKS: Record<string, HandKey[]> = {
 };
 /** Where the held hand sits in the holding idle/run frames, relative to the frame's own anchor (cx, feet). */
 export const HOLD_HAND = { side: [74, 59], front: [51, 58], back: [75, 58] } as const;
+/** Each body's hand = the samurai's point scaled by k about the samurai pelvis (66.3, 64.7), then shifted
+ *  (sprite px). Measured on each body's side holding idle; the poses are the same for every body. */
+export const BODY_HAND_FIT: Record<string, [number, number, number]> = {
+  samurai: [0, 0, 1], commander: [11, 17, 1], archer: [15, 26, 1], kitsune: [26.5, 11.9, 1.33], karasu: [19.1, 3.6, 1.63], ytengu: [11.5, 6.6, 1.45],
+};
+export function fitHand(body: string, x: number, y: number): [number, number] {
+  const [dx, dy, k] = BODY_HAND_FIT[body] ?? [0, 0, 1];
+  return [66.3 + (x - 66.3) * k + dx, 64.7 + (y - 64.7) * k + dy];
+}

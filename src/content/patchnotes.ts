@@ -12,6 +12,15 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.19.1", date: "2026-11-28", title: "Every Hand", kanji: "手",
+    summary: "All six pixel-art bodies now hold every weapon in their fist, with the same per-weapon motions as the Samurai.",
+    lines: [
+      ["new", "The Commander, Archer, Kitsune, Karasu and Tengu bodies hold the weapon you have equipped: grip in the fist, carried over the back from behind, and swung, thrust, thrown or aimed with a motion made for that weapon."],
+      ["new", "Each body has its own chop, quick slash, rising cut, thrust, shield bash, knife flick, underhand toss, chain throw, bow draw, crossbow shot and blowgun puff."],
+      ["change", "The Kitsune keeps her nine-tailed run when heading up the screen; her weapon is carried behind her."],
+    ],
+  },
+  {
     version: "3.19", date: "2026-11-28", title: "In Hand", kanji: "握",
     summary: "The Samurai body now really holds every weapon, with a motion made for each one.",
     lines: [
