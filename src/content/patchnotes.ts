@@ -12,6 +12,13 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.22.1", date: "2026-11-28", title: "Heavier Ultimates", kanji: "重",
+    summary: "Ultimates can take a bigger bite out of bosses.",
+    lines: [
+      ["buff", "One ultimate can now take up to 15% of a boss's max HP (was 12%). Damage past the cap still shows \"Resists\"."],
+    ],
+  },
+  {
     version: "3.22", date: "2026-11-28", title: "Part of the Warrior", kanji: "一体",
     summary: "On the Samurai body, nine weapons are now drawn into the character itself, the way the katana always was.",
     lines: [

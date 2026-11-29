@@ -139,7 +139,7 @@ export const BOSS_PACING = {
  * (like RAID's 5–10% caps and Isaac's big-hit cap). Extra damage is ignored.
  */
 export const BOSS_CAST_CAPS: Record<string, number> = {
-  "Ultimate": 0.12,
+  "Ultimate": 0.15,
   "Soul Rend": 0.06,
 };
 
