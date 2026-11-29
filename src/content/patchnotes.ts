@@ -12,6 +12,16 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.22.2", date: "2026-11-29", title: "The Full Report", kanji: "録",
+    summary: "The Balance report now records every finished run, wins included, with the full story of how it went.",
+    lines: [
+      ["new", "Balance report: each finished run now lists the class, difficulty, win or death (and what killed you), run time, level, damage dealt and taken, lowest HP, close calls (times you dropped to 20% HP or less), and how many ultimates you used."],
+      ["new", "Balance report: each run also shows what did the most damage, the full damage-by-source split, what hurt you most, your weapons and evolutions, every perk you picked and every shop item you bought."],
+      ["fix", "Winning a run now counts in the Balance report. Before, only deaths were recorded. A win that goes on into Endless stays one run."],
+      ["change", "If the clipboard is blocked, Copy JSON shows the data in a box you can copy by hand."],
+    ],
+  },
+  {
     version: "3.22.1", date: "2026-11-28", title: "Heavier Ultimates", kanji: "重",
     summary: "Ultimates can take a bigger bite out of bosses.",
     lines: [

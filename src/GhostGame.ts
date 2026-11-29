@@ -2761,6 +2761,7 @@ export type GameEvent =
   | { t: "offer"; kind: "perk" | "shop"; ids: string[] }
   | { t: "pick"; kind: "perk" | "shop"; id: string }
   | { t: "death"; by: string; wave: number }
+  | { t: "win"; wave: number }
   | { t: "reroll" } | { t: "banish"; id: string } | { t: "skip" }
   | { t: "choice"; id: string };   // OMEN / ARENA SHRINE picks
 
@@ -2801,6 +2802,9 @@ export interface RunCounters {
   takenBy: Record<string, number>;   // RECAP damage taken per attacker
   takenWave: Record<string, Record<string, number>>;   // RECAP damage taken per wave per attacker
   altars: number;       // ARENA SHRINE trades accepted
+  lowHp: number;        // BALANCE lowest HP fraction after a hit (1 = never hurt)
+  closeCalls: number;   // BALANCE times HP fell to 20% or less
+  picks: string[];      // BALANCE perk / shop picks this run, in order
   omens: number;        // OMEN waves survived
 }
 export const newRunCounters = (): RunCounters => ({
@@ -2809,7 +2813,7 @@ export const newRunCounters = (): RunCounters => ({
   purchases: 0, flawlessWaves: 0, flawlessStreak: 0, bestFlawlessStreak: 0, flawlessBossWaves: 0,
   bestMultiKill: 0, bestUltKills: 0, maxMon: 0, clutchWaves: 0,
   eliteKills: 0, eliteByAffix: {}, doubleEliteKills: 0, chests: 0, evolutions: [], duos: [], nueFirstStrike: 0,
-  dmgBy: {}, takenBy: {}, takenWave: {}, altars: 0, omens: 0,
+  dmgBy: {}, takenBy: {}, takenWave: {}, altars: 0, omens: 0, lowHp: 1, closeCalls: 0, picks: [],
 });
 
 export const BOSS_INFO: Record<BossKind, { name: string; kanji: string }> = {
@@ -6964,6 +6968,7 @@ export class GhostGame {
         if (this.victoryPending) {
           this.victoryPending = false;
           this.stats.state = "victory";
+          this.emitEvent({ t: "win", wave: this.stats.wave });
           audio.stopMusic();
           audio.play("levelUp");
         }
@@ -8200,8 +8205,14 @@ export class GhostGame {
         return;
       }
     }
+    const hpBefore = this.player.hp / Math.max(1, this.player.maxHp);
     this.player.hp -= baseDamage;
     this.run.damageTaken += baseDamage;
+    {   // BALANCE close-call tracking
+      const f = Math.max(0, this.player.hp) / Math.max(1, this.player.maxHp);
+      if (f < this.run.lowHp) this.run.lowHp = f;
+      if (hpBefore > 0.2 && f <= 0.2) this.run.closeCalls++;
+    }
     this.lastHitBy = source ?? (e ? (e.archetype === "final" ? "final boss" : e.isBoss ? `${e.bossKind ?? "oni"} boss` : e.affixes ? `elite ${e.archetype}` : e.archetype) : "unknown");
     this.trackTaken(this.lastHitBy, baseDamage);
     this.onHaptic?.("hit");

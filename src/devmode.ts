@@ -73,6 +73,10 @@ const CSS = `
 #devreport .dr-t th { text-align: left; color: #8fa596; font-weight: 600; font-size: 11px; padding: 4px 6px; }
 #devreport .dr-t td { padding: 4px 6px; border-top: 1px solid rgba(255,255,255,.07); }
 #devreport .dr-hot { color: #ffb36b; font-size: 11px; } #devreport .dr-cold { color: #7fb6dc; font-size: 11px; }
+#devreport .dr-run { border: 1px solid #2c3a31; border-radius: 6px; padding: 6px 8px; margin: 0 0 6px; font-size: 12px; line-height: 1.5; }
+#devreport .dr-run .dr-hot, #devreport .dr-run .dr-cold { font-size: 12px; font-weight: 600; }
+#devreport .dr-k { color: #8fa596; margin-right: 4px; }
+#devreport textarea.dr-json { width: 100%; height: 140px; font: 11px monospace; margin-top: 8px; }
 #devreport .dr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 #devreport button { font: inherit; color: inherit; background: #18211b; border: 1px solid rgba(255,255,255,.14); border-radius: 6px; padding: 6px 10px; cursor: pointer; min-height: 32px; }
 #devreport button:hover { border-color: #7fdc9a; }
@@ -111,7 +115,14 @@ export function initDevMode(getGame: () => GhostGame | null) {
   const copyJson = async () => {
     const text = JSON.stringify(getTelemetry(), null, 1);
     try { await navigator.clipboard.writeText(text); notify("Balance data copied — paste it to Claude"); }
-    catch { notify("Copy blocked — select the text in the console instead"); console.log(text); }
+    catch {
+      // Clipboard blocked (some school Chromebooks): show the JSON in a box to select and copy by hand.
+      if (!report.classList.contains("open")) { renderReport(); report.classList.add("open"); }
+      let box = report.querySelector<HTMLTextAreaElement>("textarea.dr-json");
+      if (!box) { box = document.createElement("textarea"); box.className = "dr-json"; box.readOnly = true; report.querySelector(".dr-wrap")?.append(box); }
+      box.value = text; box.focus(); box.select();
+      notify("Copy blocked — press Ctrl+C to copy the selected text");
+    }
   };
   report.addEventListener("click", e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-dr]");

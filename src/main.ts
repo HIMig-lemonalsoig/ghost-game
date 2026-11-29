@@ -1063,7 +1063,7 @@ function continueRun() {
   runAchCount = 0;
   g.resumeFromSave(saved);
   trackRun(g, false);
-  trackGame(g);
+  trackGame(g, true);
   stats = { ...g.stats };
   beginLoop();
 }
