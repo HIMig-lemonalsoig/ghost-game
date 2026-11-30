@@ -505,6 +505,16 @@ body.crest-cursor.in-play #game-canvas { cursor: none; }
 .lock-btn:not(.on) { filter: grayscale(1); opacity: .45; }
 .locked-tag { font-size: 10px; letter-spacing: 1.4px; color: var(--gold); border: 1px solid var(--gold); border-radius: 5px; padding: 1px 5px; vertical-align: middle; margin-left: 4px; }
 .shop-lock-hint { margin-top: 14px; font-size: 12px; }
+.wbuy-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 20; }
+.wbuy { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 21; width: min(520px, calc(100vw - 32px));
+  background: linear-gradient(180deg, #2a1d14, #17100b); border: 1px solid var(--gold); border-radius: 14px; padding: 18px 20px; text-align: center;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.wbuy-title { font-size: 20px; color: var(--bone); display: flex; align-items: center; justify-content: center; gap: 10px; }
+.wbuy-title .kanji, .wbuy .btn .kanji { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; }
+.wbuy-title .kanji :is(img, canvas, svg), .wbuy .btn .kanji :is(img, canvas, svg) { max-width: 28px; max-height: 28px; }
+.wbuy p { color: var(--muted); font-size: 13.5px; margin: 8px 0 14px; }
+.wbuy-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.wbuy-row .btn { display: inline-flex; align-items: center; gap: 8px; }
 .card[disabled] .price { color: var(--crimson); }
 .r-common { --rc: var(--common); } .r-rare { --rc: var(--rare); } .r-legendary { --rc: var(--legendary); }
 .r-ability { --rc: hsl(175 60% 58%); } .r-duo { --rc: var(--legendary); }

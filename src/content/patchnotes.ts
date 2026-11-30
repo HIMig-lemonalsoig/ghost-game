@@ -12,6 +12,15 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.22.4", date: "2026-11-29", title: "Choose Your Steel", kanji: "選",
+    summary: "Buying a weapon in the shop now asks first and lets you pick which weapon it replaces. Multi-shot volleys no longer multiply damage.",
+    lines: [
+      ["new", "Shop: buying a weapon opens a confirm box. With an empty slot, press Buy (Enter). With both slots full, pick which weapon to replace (1 or 2), or Cancel (Esc). Nothing is charged until you choose."],
+      ["nerf", "Volleys: extra shots now share the volley's damage instead of each hitting for full. An evolution's extra shot (Raiden Bow, Shadow Fan, Siege Repeater) adds 60% of a shot, and each +projectile perk or Full Quiver adds 40%. A 5-arrow Raiden Bow volley now deals 3x one arrow in total, down from 5x."],
+      ["change", "Extra Kunai and Full Quiver now say that extra shots share the volley's damage."],
+    ],
+  },
+  {
     version: "3.22.3", date: "2026-11-29", title: "Every Number", kanji: "数",
     summary: "The pause screen's Stats panel now shows every stat your build has, not just the basics.",
     lines: [

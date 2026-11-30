@@ -961,7 +961,7 @@ export const SHOP_POOL: PoolEntry[] = [
   { effect: "shop_night_lantern",   kanji: "灯", name: "Night Lantern",    desc: "+15% crit chance, but −10% max HP.",                     priceMin: 90, priceMax: 120, rarity: "legendary" },
   // STEP 3 (2026-11-27): one shop source for every stat that had none.
   { effect: "shop_wide_brush",     kanji: "筆", name: "Wide Brush",      desc: "+10% area: explosions, smoke, AoE hits and petals reach farther.", priceMin: 30, priceMax: 44, rarity: "common" },
-  { effect: "shop_full_quiver",    kanji: "箙", name: "Full Quiver",     desc: "Thrown and shot weapons fire +1 projectile.",            priceMin: 60, priceMax: 80, rarity: "rare" },
+  { effect: "shop_full_quiver",    kanji: "箙", name: "Full Quiver",     desc: "Thrown and shot weapons fire +1 projectile (extra shots share the volley's damage).",            priceMin: 60, priceMax: 80, rarity: "rare" },
   { effect: "shop_maneki",         kanji: "招", name: "Maneki-neko",     desc: "+15% luck: rarer cards and shop items, more item drops.", priceMin: 30, priceMax: 44, rarity: "common" },
   { effect: "shop_scholar_brush",  kanji: "学", name: "Scholar's Brush", desc: "+15% XP gained.",                                        priceMin: 26, priceMax: 38, rarity: "common" },
   { effect: "shop_lodestone",      kanji: "磁", name: "Lodestone",       desc: "+40% pickup radius for XP, ammo and items.",             priceMin: 22, priceMax: 32, rarity: "common" },
@@ -3213,6 +3213,8 @@ const MIN_DAMAGE_PER_HIT = 1;
 // this only caps the additive base value from perks/shop.
 // Raised to support the new "rare = +5" / "legendary = +25" stat upgrades.
 const MAX_KATANA_DAMAGE = 200;
+/** How much of a full shot each extra volley shot adds (evolution / +projectile perks). */
+const VOLLEY_EVO = 0.6, VOLLEY_PERK = 0.4;
 
 // ===== Balance caps =====
 // Defense, dexterity, crit and move speed use smooth diminishing-return
@@ -3312,7 +3314,7 @@ export const PERK_POOL: Omit<PerkChoice, never>[] = [
   { id: "broad_sweep",    kanji: "広", name: "Broad Sweep",     desc: "+10% area and +4% melee reach",                               rarity: "common" },
   { id: "shock_stance",   kanji: "震", name: "Shockwave Stance",desc: "+20% area and +8% melee reach",                                rarity: "rare" },
   { id: "heaven_earth",   kanji: "乾", name: "Heaven and Earth",desc: "+35% area and +12% melee reach, but −10% attack speed",       rarity: "legendary" },
-  { id: "extra_kunai",    kanji: "苦", name: "Extra Kunai",     desc: "Thrown and shot weapons fire +1 projectile",                  rarity: "common" },
+  { id: "extra_kunai",    kanji: "苦", name: "Extra Kunai",     desc: "Thrown and shot weapons fire +1 projectile (extra shots share the volley's damage)",                  rarity: "common" },
   { id: "piercing_shot",  kanji: "貫", name: "Piercing Shot",   desc: "Projectiles pass through +1 more foe",                        rarity: "rare" },
   { id: "steel_storm",    kanji: "嵐", name: "Storm of Steel",  desc: "+1 projectile, +1 pierce and +15% projectile speed",          rarity: "legendary" },
   { id: "lucky_charm",    kanji: "福", name: "Lucky Charm",     desc: "+10% luck (rarer cards and shop items, more item drops)",     rarity: "common" },
@@ -15168,6 +15170,10 @@ export class GhostGame {
     const extra = !evo ? 0 : id === "yumi" ? 2 : id === "kunai" ? 2 : id === "crossbow" ? 3 : 0;
     const more = id === "kusarigama" ? 0 : this.perks.extraProjectiles;   // STEP 3: +projectiles (not the chain hook)
     const count = def.projectiles + extra + more;
+    // 3.22.4 VOLLEY: extra shots share the damage instead of each hitting full.
+    // An evolution's extra shot is worth 60% of a normal one, a +projectile perk's 40%.
+    // (A 5-arrow Raiden Bow volley now deals 3x one arrow in total, not 5x.)
+    const volleyMul = count > def.projectiles ? (def.projectiles + VOLLEY_EVO * extra + VOLLEY_PERK * more) / count : 1;
     const spread = (extra || more) && def.spread < 0.2 ? 0.22 + def.spread + 0.06 * more : def.spread + 0.08 * more;
     for (let i = 0; i < count; i++) {
       const t = count === 1 ? 0 : (i / (count - 1)) - 0.5;   // -0.5..0.5
@@ -15180,7 +15186,7 @@ export class GhostGame {
          id === "flame_spear" ? 760 :
          id === "blowgun" ? 700 :
          480) * projSpeedMul * (1 + this.perks.projSpeedBonus);
-      const dmg = this.effectiveSecondaryDamage(id);
+      const dmg = this.effectiveSecondaryDamage(id) * volleyMul;
       const kind: SecondaryProjectile["kind"] =
         id === "yumi" ? "arrow" :
         id === "crossbow" ? "bolt" :
@@ -16475,8 +16481,12 @@ export class GhostGame {
     this.emitStats();
   }
 
-  buyShopItem(itemId: string) {
+  /** Slot the player picked for a shop weapon (null = automatic). */
+  private shopWeaponSlot: number | null = null;
+
+  buyShopItem(itemId: string, weaponSlot?: number) {
     if (this.stats.state !== "shop") return;
+    this.shopWeaponSlot = weaponSlot === 0 || weaponSlot === 1 ? weaponSlot : null;
     const item = this.stats.shopOffer.find(i => i.id === itemId);
     if (!item) return;
     if (this.stats.shopPurchasedIds.includes(itemId)) return;
@@ -16768,7 +16778,8 @@ export class GhostGame {
         if (item.effect.startsWith("secondary_")) {
           const wid = item.effect.replace("secondary_", "") as SecondaryId;
           const def = SECONDARIES[wid];
-          let slot = this.stats.secondaryIds.findIndex(s => s === null);
+          let slot = this.shopWeaponSlot ?? this.stats.secondaryIds.findIndex(s => s === null);
+          this.shopWeaponSlot = null;
           if (slot === -1) {
             // Both slots full. Replace same-class slot so the player keeps one
             // ranged + one melee where possible. Confirmation prompt in the

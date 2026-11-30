@@ -1473,7 +1473,8 @@ function syncOverlay(s: GameStats) {
   let key = s.state;
   if (s.state === "levelup") key += s.pendingChoices.map(c => c.id).join(",") + `|${banishMode}|${game?.perks.rerolls}|${game?.perks.banishes}`;
   if (s.state === "swap") key += s.pendingAbilityId;
-  if (s.state === "shop") key += s.shopOffer.map(i => i.id + (i.locked ? "L" : "")).join(",") + "|" + s.shopPurchasedIds.join(",") + "|" + s.mon;
+  if (s.state !== "shop") weaponBuy = null;
+  if (s.state === "shop") key += s.shopOffer.map(i => i.id + (i.locked ? "L" : "")).join(",") + "|" + s.shopPurchasedIds.join(",") + "|" + s.mon + "|" + weaponBuy;
   if (s.state === "paused") key += "|" + JSON.stringify(settings) + JSON.stringify(keys) + capturing;
   document.body.classList.toggle("in-play", s.state === "playing");
   if (key === overlayKey) return;
@@ -1489,6 +1490,8 @@ function syncOverlay(s: GameStats) {
 function rarityClass(r: string) { return `r-${r}`; }
 
 let banishMode = false;
+/** Shop weapon waiting for the player to confirm (and pick a slot). */
+let weaponBuy: string | null = null;
 function renderLevelUp(s: GameStats) {
   const rr = game?.perks.rerolls ?? 0, bn = game?.perks.banishes ?? 0;
   if (bn <= 0) banishMode = false;
@@ -1526,6 +1529,43 @@ function renderSwap(s: GameStats) {
     <div class="panel-actions"><button class="btn" data-act="keep">Keep current · Esc</button></div></div>`);
 }
 
+/** The "buy this weapon?" box: confirm, or pick which carried weapon it replaces. */
+function weaponConfirmHTML(s: GameStats): string {
+  const it = weaponBuy ? s.shopOffer.find(i => i.id === weaponBuy) : undefined;
+  if (!it || s.shopPurchasedIds.includes(it.id)) { weaponBuy = null; return ""; }
+  const wid = it.effect.replace("secondary_", "") as SecondaryId;
+  const name = SECONDARIES[wid]?.name ?? it.name;
+  const empty = s.secondaryIds.findIndex(x => x === null);
+  const choices = empty >= 0
+    ? `<button class="btn primary" data-wbuy="${empty}">Buy · 文 ${it.price} · <kbd>Enter</kbd></button>`
+    : s.secondaryIds.map((cur, i) => cur
+      ? `<button class="btn${i === 1 ? " primary" : ""}" data-wbuy="${i}"><span class="kanji">${weaponIcon(cur)}</span> Replace ${SECONDARIES[cur].name} · <kbd>${i + 1}</kbd></button>` : "").join("");
+  return `<div class="wbuy-back"></div><div class="wbuy" role="dialog" aria-label="Buy ${name}">
+    <div class="wbuy-title"><span class="kanji">${weaponIcon(wid)}</span> Buy ${name}?</div>
+    <p>${empty >= 0 ? "It goes in your empty weapon slot." : `You can carry two weapons. Pick the one ${name} replaces. The one you drop is gone for this run, along with its upgrades.`}</p>
+    <div class="wbuy-row">${choices}<button class="btn" data-wcancel>Cancel · <kbd>Esc</kbd></button></div>
+  </div>`;
+}
+
+/** Buy a shop item, routing weapons through the confirm box. */
+function tryBuy(s: GameStats, id: string) {
+  const it = s.shopOffer.find(i => i.id === id);
+  if (!game || !it || s.shopPurchasedIds.includes(id) || s.mon < it.price) return;
+  if (it.effect.startsWith("secondary_")) {
+    const wid = it.effect.replace("secondary_", "") as SecondaryId;
+    if (s.secondaryIds.includes(wid)) { game.buyShopItem(id); return; }   // engine says "Already carried"
+    weaponBuy = id; overlayKey = ""; syncOverlay({ ...game.stats }); return;
+  }
+  game.buyShopItem(id);
+}
+function confirmWeaponBuy(slot: number) {
+  if (!game || !weaponBuy) return;
+  const id = weaponBuy; weaponBuy = null; overlayKey = "";
+  game.buyShopItem(id, slot);
+  syncOverlay({ ...game.stats });
+}
+function cancelWeaponBuy() { if (!game) return; weaponBuy = null; overlayKey = ""; syncOverlay({ ...game.stats }); }
+
 function renderShop(s: GameStats) {
   const items = s.shopOffer.map((it, i) => {
     const bought = s.shopPurchasedIds.includes(it.id);
@@ -1538,7 +1578,7 @@ function renderShop(s: GameStats) {
       <div class="price num">${bought ? "Purchased" : `文 ${it.price}`}${it.locked ? ` <span class="locked-tag">LOCKED</span>` : ""}</div></button></div>`;
   }).join("");
   const nLocked = s.shopOffer.filter(i => i.locked).length;
-  showOverlay(`<div class="panel">
+  showOverlay(`<div class="panel">${weaponConfirmHTML(s)}
     <div class="panel-title">商 MERCHANT</div>
     <div class="panel-sub num">Wave ${s.wave} cleared · You have <b style="color:var(--gold)">文 ${s.mon}</b></div>
     <div class="cards">${items}</div>
@@ -1761,7 +1801,10 @@ overlay.addEventListener("click", e => {
   const lk = t.closest<HTMLElement>("[data-lock]");
   if (lk) { game.toggleShopLock(lk.dataset.lock!); return; }
   const buy = t.closest<HTMLButtonElement>("[data-buy]");
-  if (buy) { if (!buy.disabled) game.buyShopItem(buy.dataset.buy!); return; }
+  const wb = t.closest<HTMLElement>("[data-wbuy]");
+  if (wb) { confirmWeaponBuy(Number(wb.dataset.wbuy)); return; }
+  if (t.closest("[data-wcancel], .wbuy-back")) { cancelWeaponBuy(); return; }
+  if (buy) { if (!buy.disabled) tryBuy(game.stats, buy.dataset.buy!); return; }
   const set = t.closest<HTMLElement>("[data-set]");
   if (set) {
     const k = set.dataset.set as ToggleKey;
@@ -1830,8 +1873,15 @@ function overlayKeys(e: KeyboardEvent, s: GameStats): boolean {
       if (e.code === "Escape") game.cancelSwap();
       return true;
     case "shop":
+      if (weaponBuy) {   // weapon confirm box is open
+        const free = s.secondaryIds.findIndex(x => x === null);
+        if (e.code === "Escape") cancelWeaponBuy();
+        else if (e.code === "Enter") { e.preventDefault(); confirmWeaponBuy(free >= 0 ? free : 1); }
+        else if (free < 0 && (n === 0 || n === 1)) confirmWeaponBuy(n);
+        return true;
+      }
       if (n >= 0 && s.shopOffer[n] && e.shiftKey) game.toggleShopLock(s.shopOffer[n].id);   // SHOPLOCK
-      else if (n >= 0 && s.shopOffer[n] && !s.shopPurchasedIds.includes(s.shopOffer[n].id)) game.buyShopItem(s.shopOffer[n].id);
+      else if (n >= 0 && s.shopOffer[n] && !s.shopPurchasedIds.includes(s.shopOffer[n].id)) tryBuy(s, s.shopOffer[n].id);
       if (e.code === "KeyR") game.rerollShop();
       if (e.code === "Enter") { e.preventDefault(); game.closeShop(game.omenOffer[e.shiftKey ? 1 : 0]); }
       return true;
