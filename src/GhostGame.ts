@@ -6042,6 +6042,8 @@ export class GhostGame {
     if (this.stats.mon > this.run.maxMon) this.run.maxMon = this.stats.mon;
     // Derived stat snapshot — used by pause-screen stat list.
     const cdMulKatana = this.katanaCdMul();
+    const pc = (v: number) => (v > 0 ? `${Math.round(Math.min(1, v) * 100)}%` : "");                       // chance 0..1
+    const pm = (m: number) => (Math.abs(m - 1) < 0.005 ? "" : `${m > 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%`);   // multiplier vs ×1
     this.stats.derivedStats = {
       damage: this.perks.damage,
       dexterity: this.perks.dexterity,
@@ -6059,6 +6061,51 @@ export class GhostGame {
         ["XP gain", this.perks.xpBonus > 0 ? `+${Math.round(this.perks.xpBonus * 100)}%` : ""],
         ["Pickup radius", this.perks.pickupBonus > 0 ? `+${Math.round(this.perks.pickupBonus * 100)}%` : ""],
         ["Chill chance", this.perks.frostChance > 0 ? `${Math.round(this.perks.frostChance * 100)}%` : ""],
+        // ── Status chances & damage-over-time (STATS PANE) ──
+        ["Burn chance", pc(this.perks.fireChance)],
+        ["Poison chance", pc(this.perks.poisonChance)],
+        ["Bleed chance", pc(this.perks.bleedChance)],
+        ["Lightning chance", pc(this.perks.lightningChance)],
+        ["Burn damage", pm(this.perks.fireDmgMul)],
+        ["Poison damage", pm(this.perks.poisonDmgMul)],
+        ["Poison ramp", this.perks.poisonRamp > 0 ? `+${Math.round(this.perks.poisonRamp * 100)}%/s` : ""],
+        ["Bleed damage", pm(this.perks.bleedDmgMul)],
+        ["Burn spreads on kill", this.perks.fireSpreadRadius > 0 ? `${Math.round(this.perks.fireSpreadRadius)}px` : ""],
+        ["Lightning damage", this.perks.lightningDmgBonus > 0 ? `+${fmtNum(this.perks.lightningDmgBonus)}` : ""],
+        ["Lightning stun", this.perks.lightningStunBonus > 0 ? `+${this.perks.lightningStunBonus.toFixed(2)}s` : ""],
+        // ── Damage ──
+        ["Class damage", pm(this.perks.classDamageMul)],
+        ["Vs stunned/slowed", this.perks.exploitMul > 0 ? `+${Math.round(this.perks.exploitMul * 100)}%` : ""],
+        ["Executioner", this.perks.executionerThreshold > 0 ? `+${Math.round((this.perks.executionerMul - 1) * 100)}% below ${Math.round(this.perks.executionerThreshold * 100)}% HP` : ""],
+        ["Dash damage", pm(this.perks.dashDmgMul)],
+        ["Deflect damage", this.perks.parryDamage > 0 ? `+${fmtNum(this.perks.parryDamage)}` : ""],
+        ["Ultimate power", pm(this.perks.ultPowerMul)],
+        ["Attack range", pm(this.perks.attackRangeMul)],
+        ["Attack arc", pm(this.perks.attackArcMul)],
+        ["Knockback", pm(this.perks.knockbackMul)],
+        ["Projectile speed", (this.perks.projSpeedBonus > 0 || this.perks.projectileSpeedMul !== 1) ? `+${Math.round(((1 + this.perks.projSpeedBonus) * this.perks.projectileSpeedMul - 1) * 100)}%` : ""],
+        // ── Weapons ──
+        ["Reload speed", this.perks.secondaryRegenMul < 1 ? `+${Math.round((1 / this.perks.secondaryRegenMul - 1) * 100)}%` : ""],
+        ["Extra ammo", this.perks.secondaryAmmoBonus > 0 ? `+${this.perks.secondaryAmmoBonus}` : ""],
+        ...Object.entries(this.perks.weaponDamageBonus).filter(([, v]) => (v ?? 0) > 0)
+          .map(([id, v]) => [`${SECONDARIES[id as SecondaryId]?.name ?? id} damage`, `+${fmtNum(v ?? 0)}`] as [string, string]),
+        // ── Cooldowns & ultimate ──
+        ["Ult charge", pm(this.perks.ultChargeMul)],
+        ["Ability haste", pm(this.perks.abilityHaste)],
+        ["Dash cooldown", this.perks.dashCdMul < 1 ? `−${Math.round((1 - this.perks.dashCdMul) * 100)}%` : ""],
+        ["Cooldown per kill", this.perks.momentumCdr > 0 ? `−${this.perks.momentumCdr}s` : ""],
+        // ── Survival ──
+        ["Damage taken", this.perks.damageTakenMul < 1 ? `−${Math.round((1 - Math.max(MIN_DAMAGE_TAKEN_MUL, this.perks.damageTakenMul)) * 100)}%` : ""],
+        ["Block HP", this.stats.blockHpMax > 0 ? `${this.stats.blockHpMax}` : ""],
+        ["Block regen", this.perks.blockRegen > 0 ? `${this.perks.blockRegen.toFixed(1)}/s` : ""],
+        ["Heal on kill", this.perks.healOnKill > 0 ? `+${fmtNum(this.perks.healOnKill)}` : ""],
+        ["Heal per wave", this.perks.healBetweenWaves > 0 ? `+${fmtNum(this.perks.healBetweenWaves)}` : ""],
+        ["Stealth-kill heal", this.perks.stealthHeal > 0 ? `+${fmtNum(this.perks.stealthHeal)}` : ""],
+        ["Invuln after hit", this.perks.invulnBonus > 0 ? `+${this.perks.invulnBonus.toFixed(2)}s` : ""],
+        ["Second Wind", this.perks.hasSecondWind ? "ready" : ""],
+        // ── Coins ──
+        ["Coin gain", pm(this.perks.monMul)],
+        ["Elite bounty", this.perks.eliteBounty > 0 ? `+${this.perks.eliteBounty} coins` : ""],
       ] as [string, string][]).filter(([, v]) => v),
       hpRegen: this.perks.hpRegen,
       secondaryDmgMul: this.perks.secondaryDmgMul,

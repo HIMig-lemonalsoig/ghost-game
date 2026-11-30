@@ -12,6 +12,15 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.22.3", date: "2026-11-29", title: "Every Number", kanji: "数",
+    summary: "The pause screen's Stats panel now shows every stat your build has, not just the basics.",
+    lines: [
+      ["new", "Pause screen: burn, poison, bleed and lightning chance now show next to chill chance, along with burn, poison and bleed damage, poison ramp, burn spread, and lightning damage and stun."],
+      ["new", "Pause screen also shows class damage, bonus damage vs stunned or slowed foes, executioner, dash and deflect damage, ultimate power and charge, attack range and arc, knockback, projectile speed, reload speed, extra ammo, per-weapon damage, ability haste, dash cooldown, cooldown per kill, damage taken, block HP and regen, heal on kill, heal per wave, stealth-kill heal, invulnerability after a hit, Second Wind, coin gain and elite bounty."],
+      ["change", "Each extra stat only appears once you have it, so a fresh run's list stays short. \"Weapon dmg\" is now called \"Secondary damage\"."],
+    ],
+  },
+  {
     version: "3.22.2", date: "2026-11-29", title: "The Full Report", kanji: "録",
     summary: "The Balance report now records every finished run, wins included, with the full story of how it went.",
     lines: [
