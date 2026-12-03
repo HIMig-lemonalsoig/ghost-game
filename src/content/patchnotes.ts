@@ -12,6 +12,19 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.24", date: "2026-12-03", title: "Strike from the Dash", kanji: "閃",
+    summary: "Attack during a dash, or right after it, to do a dash strike. Every weapon has its own.",
+    lines: [
+      ["new", "Dash strikes: press attack while dashing or up to 0.25s after the dash for a special move with your active weapon. One per dash. It uses that weapon's normal cooldown (and ammo for thrown and shot weapons)."],
+      ["new", "Katana: Iaidō Cut slices every foe along your dash path. Ōdachi: Full Moon, a wide sweep all around you. Ono: Splitting Leap, a slam that staggers fast. Tate: Shield Charge knocks foes back, stuns them and gives brief invulnerability."],
+      ["new", "Jutte: Disarm, a lunging jab that stuns. Twin Sai: Twin Fangs, two quick stabs. Tessen: Gale Fan hurls foes away. Flame Spear: Blazing Lunge, a long burning thrust."],
+      ["new", "Yumi: Power Shot (piercing, 2× damage). Crossbow: Breaching Bolt (piercing, 1.8×). Kunai: a fan of five. Shuriken Wheel: three wheels. Blowgun: three poison darts. Kusarigama: Reaping Hook (1.5×)."],
+      ["new", "Smoke Bomb: smoke where you started and where you land, blinding foes nearby. Tetsubishi: three caltrop bursts along your dash path."],
+      ["new", "A thrown or shot weapon with no ammo uses the katana's dash strike instead."],
+      ["new", "The pause screen shows your current dash strike."],
+    ],
+  },
+  {
     version: "3.23", date: "2026-12-03", title: "Shield and Thorn", kanji: "盾",
     summary: "Blocking, thorns and stagger reworked so tank builds are strong but fair, and harder on harder difficulties. New defense perks and shop items.",
     lines: [

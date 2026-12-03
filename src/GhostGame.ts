@@ -823,6 +823,26 @@ const MELEE_SECONDARY_IDS: SecondaryId[] = [
 export const isMeleeSecondary = (id: SecondaryId): boolean =>
   MELEE_SECONDARY_IDS.includes(id);
 
+/** DASH STRIKES (3.24): press attack during a dash or just after it for a move that depends on your weapon. */
+export const DASH_STRIKES: Record<SecondaryId, { name: string; desc: string }> = {
+  katana:         { name: "Iaidō Cut",      desc: "Cuts every foe along your dash path." },
+  odachi:         { name: "Full Moon",      desc: "A wide sweep all around you." },
+  ono:            { name: "Splitting Leap", desc: "A ground slam that staggers fast." },
+  tate:           { name: "Shield Charge",  desc: "Bashes foes back and stuns them; brief invulnerability." },
+  jutte:          { name: "Disarm",         desc: "A lunging jab that stuns the foes it hits." },
+  twin_sai:       { name: "Twin Fangs",     desc: "Two quick stabs in front of you." },
+  tessen:         { name: "Gale Fan",       desc: "A gust that hurls foes away." },
+  flame_spear:    { name: "Blazing Lunge",  desc: "A long thrust that sets foes on fire." },
+  yumi:           { name: "Power Shot",     desc: "One piercing arrow for double damage." },
+  crossbow:       { name: "Breaching Bolt", desc: "A piercing bolt for 1.8× damage." },
+  kunai:          { name: "Kunai Fan",      desc: "Throws a wide fan of five kunai." },
+  shuriken_wheel: { name: "Triple Wheel",   desc: "Throws three spinning wheels." },
+  blowgun:        { name: "Dart Spray",     desc: "Three poison darts in a spread." },
+  kusarigama:     { name: "Reaping Hook",   desc: "A hook that hits for 1.5× damage." },
+  smoke_bomb:     { name: "Smoke Trail",    desc: "Smoke where you started and where you land; foes nearby are blinded." },
+  tetsubishi:     { name: "Caltrop Trail",  desc: "Scatters three caltrop bursts along your dash path." },
+};
+
 /** Hand-tracked bodies: the clip a ranged weapon plays when it fires, and for how long (s). Bow, crossbow
  *  and blowgun clips have the weapon drawn into the art; the throws use a hand track. */
 const FIRE_CLIP: Partial<Record<SecondaryId, [string, number]>> = {
@@ -2796,6 +2816,7 @@ export interface RunCounters {
   ults: number;
   items: number;
   dashes: number;
+  dashStrikes?: number;   // 3.24
   time: number;          // seconds of active play
   // ── Achievement trackers (per run, not summed into career totals) ──
   purchases: number;
@@ -3241,6 +3262,8 @@ const PASSIVE_GUARD = 0.6;
 const POISE_PER_STUN = 20;
 /** DEFENSE (3.23): total thorns from every source. */
 const THORNS_MAX = 1.5;
+/** DASH STRIKES (3.24): how long after a dash ends you can still trigger one. */
+const DASH_STRIKE_WINDOW = 0.25;
 /** How much of a full shot each extra volley shot adds (evolution / +projectile perks). */
 const VOLLEY_EVO = 0.6, VOLLEY_PERK = 0.4;
 
@@ -6147,6 +6170,7 @@ export class GhostGame {
         // ── Cooldowns & ultimate ──
         ["Ult charge", pm(this.perks.ultChargeMul)],
         ["Ability haste", pm(this.perks.abilityHaste)],
+        ["Dash strike", `${DASH_STRIKES[this.dashStrikeWeapon()].name}: ${DASH_STRIKES[this.dashStrikeWeapon()].desc}`],
         ["Dash cooldown", this.perks.dashCdMul < 1 ? `−${Math.round((1 - this.perks.dashCdMul) * 100)}%` : ""],
         ["Cooldown per kill", this.perks.momentumCdr > 0 ? `−${this.perks.momentumCdr}s` : ""],
         // ── Survival ──
@@ -6256,6 +6280,141 @@ export class GhostGame {
     e.hitFlash = 1;
     this.spawnFloatText(e.pos, "Stagger!", { color: "hsl(40 95% 70%)", size: 13, vy: -60 });
     this.fx.shockwave(e.pos.x, e.pos.y, e.size + 16, { hue: 40, light: 80, life: 0.25, width: 3 });
+  }
+
+  // ===== DASH STRIKES (3.24) =====
+  dashStrikeUntil = -1;
+  private dashFromX = 0;
+  private dashFromY = 0;
+  /** Which dash strike the active weapon gives (ranged weapons with no ammo fall back to the katana's). */
+  dashStrikeWeapon(): SecondaryId {
+    const slot = this.stats.secondaryActiveSlot;
+    const id = this.stats.secondaryIds[slot];
+    if (!id) return "katana";
+    if (!isMeleeSecondary(id) && (this.stats.secondaryAmmo[slot] <= 0 || this.stats.secondaryReload[slot] > 0)) return "katana";
+    return id;
+  }
+  private tryDashStrike(): boolean {
+    const p = this.player;
+    const id = this.dashStrikeWeapon();
+    if (id === "katana" ? p.attackCooldown > 0 : this.stats.secondaryCooldown > 0) return false;
+    const ang = p.dashAng, area = this.areaMul();
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    const live = this.enemies.filter(e => e.state !== "dead");
+    const angTo = (e: Enemy) => Math.atan2(e.pos.y - p.pos.y, e.pos.x - p.pos.x);
+    const inCone = (e: Enemy, range: number, halfArc: number) => {
+      const d = Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y);
+      if (d > range + e.size) return false;
+      let da = Math.abs(angTo(e) - ang) % (Math.PI * 2);
+      if (da > Math.PI) da = Math.PI * 2 - da;
+      return d < e.size + 12 || da <= halfArc;
+    };
+    // Distance from a foe to the segment (ax,ay)→(bx,by).
+    const segDist = (e: Enemy, ax: number, ay: number, bx: number, by: number) => {
+      const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1;
+      const t = Math.max(0, Math.min(1, ((e.pos.x - ax) * vx + (e.pos.y - ay) * vy) / L2));
+      return Math.hypot(e.pos.x - (ax + vx * t), e.pos.y - (ay + vy * t));
+    };
+    const hit = (targets: Enemy[], dmg: number, knock: number, after?: (e: Enemy) => void) => {
+      for (const e of targets) {
+        if (e.state === "dead") continue;
+        if (after) after(e);
+        this.dealDamage(e, dmg, angTo(e), e.isBoss ? knock * 0.25 : knock, id);
+      }
+    };
+    const name = DASH_STRIKES[id].name;
+    const melee = id === "katana" || isMeleeSecondary(id);
+    if (melee) {
+      p.attackAnim = 1;
+      p.swingDir = p.swingDir === 1 ? -1 : 1;
+      p.facing = ang;
+      if (id === "katana") { p.swingWeaponId = null; p.attackCooldown = BASE.ATTACK_COOLDOWN * this.katanaCdMul(); }
+      else { p.swingWeaponId = id; this.stats.secondaryCooldown = this.effectiveSecondaryCooldown(id); }
+    }
+    const wdmg = id === "katana" ? this.perks.damage : this.effectiveSecondaryDamage(id);
+    switch (id) {
+      case "katana": {
+        const ex = p.pos.x + cos * 60 * area, ey = p.pos.y + sin * 60 * area, w = 34 * area;
+        hit(live.filter(e => segDist(e, this.dashFromX, this.dashFromY, ex, ey) < w + e.size), wdmg * 1.6, 60);
+        this.fx.streakLine(this.dashFromX, this.dashFromY, ex, ey, 0, 95, 12, 0.3);
+        break;
+      }
+      case "odachi": {
+        const R = 150 * area;
+        hit(live.filter(e => Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y) < R + e.size), wdmg * 1.4, 160);
+        this.fx.shockwave(p.pos.x, p.pos.y, R, { hue: 210, light: 85, life: 0.3, width: 6 });
+        break;
+      }
+      case "ono": {
+        const R = 120 * area;
+        hit(live.filter(e => Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y) < R + e.size), wdmg * 1.5, 120, e => this.hitPoise(e, 30));
+        this.fx.shockwave(p.pos.x, p.pos.y, R, { hue: 30, light: 65, life: 0.35, width: 8 });
+        this.cameraShake = Math.max(this.cameraShake, 0.35);
+        break;
+      }
+      case "tate": {
+        hit(live.filter(e => inCone(e, 110 * area, 0.9)), wdmg * 1.2, 320, e => { e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.2 : 0.5); });
+        p.invuln = Math.max(p.invuln, 0.35);
+        this.fx.shockwave(p.pos.x + cos * 40, p.pos.y + sin * 40, 60 * area, { hue: 45, light: 80, life: 0.25, width: 5 });
+        break;
+      }
+      case "jutte": case "flame_spear": {
+        const len = (id === "jutte" ? 130 : 180) * area;
+        const ex = p.pos.x + cos * len, ey = p.pos.y + sin * len;
+        hit(live.filter(e => segDist(e, p.pos.x, p.pos.y, ex, ey) < 30 + e.size), wdmg * (id === "jutte" ? 1.3 : 1.5), 90, e => {
+          if (id === "jutte") e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.25 : 0.9);
+          else { e.burnRemaining = Math.max(e.burnRemaining, 6); e.burnDps = Math.max(e.burnDps, 5); }
+        });
+        this.fx.streakLine(p.pos.x, p.pos.y, ex, ey, id === "jutte" ? 50 : 15, 80, 10, 0.25);
+        break;
+      }
+      case "twin_sai": {
+        const t = live.filter(e => inCone(e, 90 * area, 0.6));
+        hit(t, wdmg * 0.8, 40); hit(t, wdmg * 0.8, 40);
+        break;
+      }
+      case "tessen": {
+        hit(live.filter(e => inCone(e, 170 * area, 1.05)), wdmg * 0.7, 420);
+        this.fx.shockwave(p.pos.x + cos * 60, p.pos.y + sin * 60, 90 * area, { hue: 170, light: 85, life: 0.3, width: 4 });
+        break;
+      }
+      default: {
+        // Ranged: fire the weapon as normal (uses ammo and its cooldown), then shape the shot.
+        const before = this.secProjectiles.length, bombsBefore = this.arcBombs.length;
+        p.facing = ang;
+        this.fireSecondary();
+        const shots = this.secProjectiles.slice(before);
+        const clone = (pr: SecondaryProjectile, da: number, mul: number) => {
+          const sp = Math.hypot(pr.vel.x, pr.vel.y), a = Math.atan2(pr.vel.y, pr.vel.x) + da;
+          this.secProjectiles.push({ ...pr, pos: { ...pr.pos }, vel: { x: Math.cos(a) * sp, y: Math.sin(a) * sp }, hitSet: new Set(), trail: [], damage: pr.damage * mul });
+        };
+        if (id === "yumi" || id === "crossbow") for (const pr of shots) { pr.damage *= id === "yumi" ? 2 : 1.8; pr.pierce = true; pr.vel.x *= 1.3; pr.vel.y *= 1.3; }
+        else if (id === "kusarigama") for (const pr of shots) pr.damage *= 1.5;
+        else if (id === "kunai" || id === "shuriken_wheel" || id === "blowgun") {
+          const offs = id === "kunai" ? [-0.7, -0.35, 0.35, 0.7] : id === "shuriken_wheel" ? [-0.5, 0.5] : [-0.25, 0.25];
+          const mul = id === "kunai" ? 0.6 : 0.7;
+          for (const pr of shots) { pr.damage *= mul; for (const o of offs) clone(pr, o, 1); }
+        } else if (id === "smoke_bomb") {
+          this.smokeClouds.push({ pos: { x: this.dashFromX, y: this.dashFromY }, radius: 80, life: 3, maxLife: 3, follow: false });
+          for (const e of live) {
+            if (e.isBoss) continue;
+            if (Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y) < 110 + e.size || Math.hypot(e.pos.x - this.dashFromX, e.pos.y - this.dashFromY) < 110 + e.size) e.disorientRemaining = Math.max(e.disorientRemaining, 1.5);
+          }
+        } else if (id === "tetsubishi") {
+          const b = this.arcBombs.splice(bombsBefore)[0];
+          if (b) for (let i = 0; i < 3; i++) {
+            const f = (i + 0.5) / 3, tx = this.dashFromX + (p.pos.x - this.dashFromX) * f, ty = this.dashFromY + (p.pos.y - this.dashFromY) * f;
+            const T = 0.3;
+            this.arcBombs.push({ ...b, pos: { x: p.pos.x, y: p.pos.y }, vel: { x: (tx - p.pos.x) / T, y: (ty - p.pos.y) / T }, height: 0, vh: 480 * T / 2, life: T + 0.3, damage: b.damage * 0.6, radius: b.radius * 0.75 });
+          }
+        }
+        break;
+      }
+    }
+    if (melee) audio.play("slash");
+    this.run.dashStrikes = (this.run.dashStrikes ?? 0) + 1;
+    this.spawnFloatText({ x: p.pos.x, y: p.pos.y - 30 }, name, { color: "hsl(36 95% 78%)", size: 13, vy: -55 });
+    return true;
   }
 
   /** Riposte perk: a parry releases a shockwave that hits and staggers nearby foes. */
@@ -7431,7 +7590,9 @@ export class GhostGame {
       if (p.attackAnim < 0) p.attackAnim = 0;
     }
 
-    if (this.input.attackPressed && p.attackCooldown <= 0 && !blocking) {
+    if (this.input.attackPressed && !blocking && this.elapsed <= this.dashStrikeUntil && this.tryDashStrike()) {
+      this.dashStrikeUntil = -1;   // DASH STRIKE used up until the next dash
+    } else if (this.input.attackPressed && p.attackCooldown <= 0 && !blocking) {
       // If the active secondary slot holds a melee weapon, the katana attack
       // button swings it instead of the katana. Katana buffs do NOT transfer —
       // the secondary uses its own damage/range/arc/cooldown via fireSecondary().
@@ -7459,6 +7620,8 @@ export class GhostGame {
       }
       p.dashAng = ang;
       p.dashTimer = BASE.DASH_DURATION;
+      this.dashFromX = p.pos.x; this.dashFromY = p.pos.y;
+      this.dashStrikeUntil = this.elapsed + BASE.DASH_DURATION + DASH_STRIKE_WINDOW;
       if (this.perks.hawkEye) this.hawkEyeT = 2;   // CRIT STEP: Hawk's Eye
       onDashNewClass(this, ang);   // STEP 5: Rikishi shove
       this.playerRoot = 0;   // dashing breaks an Onryō root

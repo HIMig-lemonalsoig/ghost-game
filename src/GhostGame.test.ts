@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  GhostGame, CLASSES, SECONDARIES, CLASS_WEAPON_OPTIONS,
+  GhostGame, CLASSES, SECONDARIES, DASH_STRIKES, CLASS_WEAPON_OPTIONS,
   rollShopOffer, CONSUMABLES, loadRun, clearSavedRun, audio,
 } from "./GhostGame";
 
@@ -71,6 +71,34 @@ describe("consolidated game systems", () => {
     expect(survived.easy).toBeGreaterThan(survived.normal);
     expect(survived.normal).toBeGreaterThan(survived.death);
   }, 120_000);
+
+  // 3.24: attacking during / right after a dash does the active weapon's dash strike.
+  it("every weapon has a working dash strike", () => {
+    for (const id of Object.keys(SECONDARIES) as (keyof typeof SECONDARIES)[]) {
+      expect(DASH_STRIKES[id], id).toBeTruthy();
+      const game = createGame();
+      game.start("samurai", "katana");
+      game.equipWeapons(id === "katana" ? ["katana", "yumi"] : [id, "katana"]);
+      game.stats.secondaryActiveSlot = 0;
+      const p = game.player;
+      // One foe right in the dash's path, the rest far away.
+      game.enemies.forEach((e, i) => { e.pos.x = p.pos.x + (i === 0 ? 130 : 2000); e.pos.y = p.pos.y; e.state = "chase" as typeof e.state; });
+      const target = game.enemies[0];
+      const hp0 = target.hp;
+      p.facing = 0;
+      game.input.mouseAim = false;
+      game.input.parryPressed = true; game.input.parry = true;
+      game.update(1 / 60);
+      game.input.parryPressed = false; game.input.parry = false;
+      game.update(1 / 60);
+      game.input.attackPressed = true;
+      game.update(1 / 60);
+      game.input.attackPressed = false;
+      for (let i = 0; i < 60; i++) game.update(1 / 60);
+      expect(game.run.dashStrikes, id).toBe(1);
+      if (id !== "smoke_bomb") expect(target.hp < hp0 || target.state === "dead", `${id} hit`).toBe(true);
+    }
+  });
 
   it("saves and restores a run including weapons and consumables", () => {
     const game = createGame();
