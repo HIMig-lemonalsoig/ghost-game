@@ -95,13 +95,35 @@ export function initGamepad(o: Opts): PadApi {
     if (best) { best.focus(); best.scrollIntoView({ block: "nearest" }); }
   }
 
+  // CO-OP: Player 2's controller drives the second samurai directly (no key events).
+  let prev2: boolean[] = [];
+  function stepP2(g: GhostGame, pad: Gamepad) {
+    const b = pad.buttons.map(x => x.pressed || x.value > 0.5);
+    const ax = (i: number) => { const v = pad.axes[i] ?? 0; return Math.abs(v) < DEAD ? 0 : v; };
+    const lx = ax(0), ly = ax(1), rx = ax(2), ry = ax(3);
+    const aim = Math.hypot(rx, ry) > 0.3;
+    g.setP2Input({ joyActive: !!(lx || ly), joyDx: lx, joyDy: ly, aimActive: aim, aimX: rx, aimY: ry, padAttack: !!(b[map.attack] || b[2]) });
+    if (b[map.dash] && !prev2[map.dash]) g.setP2Input({ dashPressed: true });
+    if (b[map.pause] && !prev2[map.pause]) fire("keydown", "Escape");
+    prev2 = b.length ? b : [false];
+  }
+
   function poll() {
     requestAnimationFrame(poll);
     step();
   }
   function step() {
     const pads = navigator.getGamepads?.() ?? [];
-    const pad = [...pads].find((p): p is Gamepad => !!p && p.connected);
+    const all = [...pads].filter((p): p is Gamepad => !!p && p.connected);
+    // CO-OP (3.25): during a fight, the 2nd controller is Player 2's. With only one controller,
+    // it's Player 2's and Player 1 plays on keyboard + mouse (menus still work with it).
+    const cg = o.getGame();
+    if (cg?.coop && !o.uiRoot() && !capturing) {
+      const p2pad = all.length >= 2 ? all[1] : all[0];
+      if (p2pad) stepP2(cg, p2pad);
+      if (all.length < 2) { prev = []; return; }
+    } else if (prev2.length) { prev2 = []; cg?.setP2Input({ joyActive: false, joyDx: 0, joyDy: 0, aimActive: false, padAttack: false }); }
+    const pad = all[0];
     if (!pad) return;
     connected = true;
     const btn = pad.buttons.map(b => b.pressed || b.value > 0.5);

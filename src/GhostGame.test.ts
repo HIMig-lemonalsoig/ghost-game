@@ -100,6 +100,64 @@ describe("consolidated game systems", () => {
     }
   });
 
+  // 3.25 local co-op
+  it("co-op: Player 2 moves, fights, goes down and gets revived; both down ends the run", () => {
+    const game = createGame();
+    game.coopEnabled = true;
+    game.start("samurai", "katana");
+    game.equipWeapons(["katana", "yumi"]);
+    const c = game.coop!;
+    expect(c).toBeTruthy();
+    const p1 = game.player, p2 = c.p2;
+    // Moves.
+    const x0 = p2.pos.x;
+    game.setP2Input({ right: true });
+    for (let i = 0; i < 20; i++) game.update(1 / 60);
+    game.setP2Input({ right: false });
+    expect(p2.pos.x).toBeGreaterThan(x0 + 20);
+    // Fights: a foe right next to P2 gets cut.
+    const foe = game.enemies[0];
+    game.enemies.forEach(e => { e.pos.x = p2.pos.x + 2000; e.pos.y = p2.pos.y; });
+    foe.pos.x = p2.pos.x + 40; foe.pos.y = p2.pos.y;
+    const hp0 = foe.hp;
+    game.setP2Input({ attack: true });
+    for (let i = 0; i < 30; i++) game.update(1 / 60);
+    game.setP2Input({ attack: false });
+    expect(foe.hp < hp0 || foe.state === "dead").toBe(true);
+    // Enemies chase P2 when P2 is nearer, and can hurt P2.
+    const chaser = game.enemies.find(e => e.state !== "dead")!;
+    chaser.pos.x = p2.pos.x + 60; chaser.pos.y = p2.pos.y; p1.pos.x = p2.pos.x - 400;
+    for (let i = 0; i < 70; i++) { chaser.pos.x = p2.pos.x + 60; chaser.pos.y = p2.pos.y; game.update(1 / 60); }
+    expect(chaser.coopTarget).toBe(2);
+    game.hitP2(null, 9999, "test");
+    expect(p2.downed).toBe(true);
+    expect(game.stats.state).toBe("playing");
+    // P1 revives P2 by standing close for 3s.
+    game.enemies.forEach(e => { e.pos.x = 30; e.pos.y = 30; e.stunTimer = 99; });
+    p1.pos.x = p2.pos.x + 20; p1.pos.y = p2.pos.y; p1.invuln = 99;
+    for (let i = 0; i < 200 && p2.downed; i++) game.update(1 / 60);
+    expect(p2.downed).toBe(false);
+    expect(p2.hp).toBeGreaterThan(0);
+    // P1 goes down → P2 can carry on.
+    p1.invuln = 0; game.perks.hasSecondWind = false;
+    p1.hp = 0;
+    game.update(1 / 60);
+    expect(c.p1Down).toBe(true);
+    expect(game.stats.state).toBe("playing");
+    // Both down → defeat.
+    p2.invuln = 0; p2.dashTimer = 0;
+    p2.pos.x = p1.pos.x + 500;
+    game.hitP2(null, 9999, "test");
+    game.update(1 / 60);
+    expect(game.stats.state).toBe("defeat");
+  });
+
+  it("solo runs have no Player 2", () => {
+    const game = createGame();
+    game.start("samurai", "katana");
+    expect(game.coop).toBeNull();
+  });
+
   it("saves and restores a run including weapons and consumables", () => {
     const game = createGame();
     game.start("samurai", "katana");

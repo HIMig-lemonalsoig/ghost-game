@@ -12,6 +12,18 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.25", date: "2026-12-03", title: "Two Blades", kanji: "二",
+    summary: "Local co-op: two players on one screen, no internet needed (works in the offline file too).",
+    lines: [
+      ["new", "Local co-op: pick \"2 players\" under Difficulty on the class screen. Player 1 plays as normal (WASD + mouse). Player 2 uses a controller (the second one if two are plugged in), or the arrow keys with . to attack and / to dash."],
+      ["new", "Player 2 is a second samurai with a katana and a dash. With a controller, aim with the right stick; otherwise Player 2 swings at the nearest foe."],
+      ["new", "The team shares levels, perks, shop items, coins and heals. XP orbs fly to whichever player is closer."],
+      ["new", "Going down: if one player runs out of HP, they go down instead of dying. The other stands next to them for 3 seconds to revive them at 40% HP. If both go down, the run ends. Second Wind still saves Player 1 first."],
+      ["new", "Each enemy chases whichever player is closer. The camera frames both players, and you can't drift further apart than the screen."],
+      ["change", "With two players, enemies have 40% more HP."],
+    ],
+  },
+  {
     version: "3.24", date: "2026-12-03", title: "Strike from the Dash", kanji: "閃",
     summary: "Attack during a dash, or right after it, to do a dash strike. Every weapon has its own.",
     lines: [

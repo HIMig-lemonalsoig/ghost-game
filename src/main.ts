@@ -50,7 +50,7 @@ const SETTINGS_KEY = "ghostgame.settings.v1";
 const BEST_KEY = "ghostgame.best.v1";
 const LAST_KEY = "ghostgame.last.v1";
 
-interface Settings { sound: boolean; shake: boolean; tips: boolean; autoPause: boolean; cutscenes: boolean; rumble: boolean; dps: boolean; pickup: boolean; haptics: boolean; minimap: boolean; pointers: boolean; cursor: boolean; sprites: boolean; difficulty: Difficulty; }
+interface Settings { sound: boolean; shake: boolean; tips: boolean; autoPause: boolean; cutscenes: boolean; rumble: boolean; dps: boolean; pickup: boolean; haptics: boolean; minimap: boolean; pointers: boolean; cursor: boolean; sprites: boolean; difficulty: Difficulty; coop?: boolean; }
 type ToggleKey = "sound" | "shake" | "tips" | "autoPause" | "cutscenes" | "rumble" | "dps" | "pickup" | "haptics" | "minimap" | "pointers" | "cursor" | "sprites";
 interface LastPick { classId: ClassId; weapons: SecondaryId[]; }
 
@@ -893,6 +893,12 @@ function detailHTML(saved: ReturnType<typeof loadRun> | null = hasSavedRun() ? l
           return `<button class="diff${d === settings.difficulty ? " on" : ""}" style="--c:${D.color}" data-diff="${d}" role="radio" aria-checked="${d === settings.difficulty}"><span class="kanji">${D.kanji}</span>${D.name}</button>`;
         }).join("")}</div>
         <p class="hint">${DIFFICULTIES[settings.difficulty].desc}</p>
+        <h3>Players</h3>
+        <div class="diff-row" role="radiogroup" aria-label="Players">${[1, 2].map(n => {
+          const on = (n === 2) === !!settings.coop;
+          return `<button class="diff${on ? " on" : ""}" style="--c:${n === 2 ? "hsl(195 80% 60%)" : "hsl(0 0% 80%)"}" data-players="${n}" role="radio" aria-checked="${on}"><span class="kanji">${n === 2 ? "二" : "一"}</span>${n === 2 ? "2 players" : "Solo"}</button>`;
+        }).join("")}</div>
+        ${settings.coop ? `<p class="hint">Local co-op on one screen. Player 2 uses a controller (the 2nd one if you have two), or the arrow keys + <b>.</b> to attack and <b>/</b> to dash. Player 1 uses WASD + mouse. Enemies have more HP; if one of you goes down, the other stands next to them for 3s to revive.</p>` : ""}
         ${vowsUnlocked()
           ? `<button class="vow-btn${vowScore(vowSet) ? " on" : ""}" data-act="vows"><span class="kanji">誓</span><span><b>Vows</b><i>${vowScore(vowSet) ? `Score ${vowScore(vowSet)} · +${Math.round(vowScore(vowSet) * VOW_COIN_BONUS * 100)}% coins` : "Swear optional challenges for a higher score"}</i></span><span class="num vow-score">${vowScore(vowSet)}</span></button>`
           : `<p class="hint vow-locked"><span class="kanji">誓</span> Vows unlock when you reach wave ${VOW_UNLOCK_WAVE} (your best: ${getCareer().highestWave || 0}).</p>`}
@@ -936,6 +942,13 @@ menu.addEventListener("click", e => {
     selectClass(card.dataset.class as ClassId);
     // Phones: the details + Begin button sit below the grid — bring them into view.
     if (window.matchMedia("(max-width: 900px)").matches) $<HTMLElement>(".detail", menu)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const playersBtn = t.closest<HTMLElement>("[data-players]");
+  if (playersBtn) {
+    settings.coop = playersBtn.dataset.players === "2";
+    writeJSON(SETTINGS_KEY, settings);
+    renderMenu();
     return;
   }
   const diffBtn = t.closest<HTMLElement>("[data-diff]");
@@ -1043,6 +1056,7 @@ function startGame(classId: ClassId, weapons: SecondaryId[]) {
   clearSavedRun();
   const g = bootGame();
   g.difficulty = settings.difficulty;
+  g.coopEnabled = !!settings.coop;   // CO-OP (3.25)
   g.vows = activeVows();
   g.meta = shrineBonus() ?? { ...NO_META };   // SHRINE
   g.assistDR = assistLevel();   // A11Y Assist
@@ -1846,6 +1860,7 @@ function releaseInputs() {
   attackHeld = false;
   blockHeld = false;
   game?.setInput({ up: false, down: false, left: false, right: false, blockHeld: false, attack: false });
+  game?.setP2Input({ up: false, down: false, left: false, right: false, attack: false, padAttack: false });
 }
 
 function moveDir(code: string): "up" | "down" | "left" | "right" | null {
@@ -1929,6 +1944,14 @@ window.addEventListener("keydown", e => {
     const a = actionOf(code);
     if (a === "attack" || a === "ult" || code === "Enter") { e.preventDefault(); game.skipUltCutscene(); return; }
   }
+  // CO-OP: arrow keys move Player 2, "." attacks and "/" dashes.
+  if (game.coop && (ARROWS[code] || code === "Period" || code === "Slash")) {
+    e.preventDefault();
+    if (ARROWS[code]) game.setP2Input({ [ARROWS[code]]: true });
+    else if (code === "Period") game.setP2Input({ attack: true });
+    else if (!e.repeat) game.setP2Input({ dashPressed: true });
+    return;
+  }
   const dir = moveDir(code);
   if (dir) { game.setInput({ [dir]: true }); e.preventDefault(); return; }
   const act = actionOf(code);
@@ -1953,6 +1976,11 @@ window.addEventListener("keydown", e => {
 window.addEventListener("keyup", e => {
   if (!game) return;
   const code = normKey(e.code);
+  if (game.coop && (ARROWS[code] || code === "Period")) {
+    if (ARROWS[code]) game.setP2Input({ [ARROWS[code]]: false });
+    else game.setP2Input({ attack: false });
+    return;
+  }
   const dir = moveDir(code);
   if (dir) game.setInput({ [dir]: false });
   const act = actionOf(code);

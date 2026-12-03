@@ -2969,6 +2969,9 @@ interface Enemy {
   poise?: number;      // what's left of the bar (lazily set on first hit)
   poiseMax?: number;
   poiseAt?: number;    // elapsed time of the last poise damage (regen starts 1.5s later)
+  coopTarget?: 1 | 2;  // CO-OP: which player this enemy is chasing
+  coopRetarget?: number;
+  coopScaled?: boolean;
   bossKind?: BossKind;
   chill?: number;     // seconds spent inside Yuki-onna's blizzard
   // ── Elite affixes (src/content/elites.ts) ──
@@ -3264,6 +3267,15 @@ const POISE_PER_STUN = 20;
 const THORNS_MAX = 1.5;
 /** DASH STRIKES (3.24): how long after a dash ends you can still trigger one. */
 const DASH_STRIKE_WINDOW = 0.25;
+/** LOCAL CO-OP (3.25) tuning. */
+export const COOP = {
+  reviveTime: 3,      // seconds standing next to a downed partner
+  reviveRange: 70,
+  reviveHp: 0.4,      // revived at 40% HP
+  enemyHp: 1.4,       // enemies have 40% more HP with two players
+  tether: 0.8,        // players can't drift further apart than 80% of the screen
+};
+export interface CoopInput { up: boolean; down: boolean; left: boolean; right: boolean; joyDx: number; joyDy: number; joyActive: boolean; aimX: number; aimY: number; aimActive: boolean; attack: boolean; padAttack: boolean; dashPressed: boolean; }
 /** How much of a full shot each extra volley shot adds (evolution / +projectile perks). */
 const VOLLEY_EVO = 0.6, VOLLEY_PERK = 0.4;
 
@@ -4397,8 +4409,11 @@ export class GhostGame {
   cameraX = 0;
   cameraY = 0;
   updateCamera() {
-    const targetX = this.player.pos.x - this.width / 2;
-    const targetY = this.player.pos.y - this.height / 2;
+    const c = this.coop;
+    const fx = c ? (this.player.pos.x + c.p2.pos.x) / 2 : this.player.pos.x;   // CO-OP: frame both players
+    const fy = c ? (this.player.pos.y + c.p2.pos.y) / 2 : this.player.pos.y;
+    const targetX = fx - this.width / 2;
+    const targetY = fy - this.height / 2;
     const maxX = Math.max(0, this.worldW - this.width);
     const maxY = Math.max(0, this.worldH - this.height);
     this.cameraX = Math.max(0, Math.min(maxX, targetX));
@@ -4443,6 +4458,7 @@ export class GhostGame {
       dashTimer: 0, dashAng: 0, dashHitIds: new Set<number>(),
       swingDir: 1, swingWeaponId: null,
     };
+    this.coop = this.coopEnabled ? { p2: this.makeP2(), p1Down: false, p1Revive: 0 } : null;
     this.enemies = [];
     this.particles = [];
     // Phase 1 — reset VFX systems on (re)start.
@@ -5297,6 +5313,10 @@ export class GhostGame {
     amount *= 1 - 0.25 * this.vr("thin_blood");   // VOW Thin Blood
     amount *= this.diffDef.heal;                    // DEFENSE (3.23): less healing on Hard / Death
     if (amount <= 0) return;
+    // CO-OP: heals are shared by both players; a downed player isn't healed (revive them instead).
+    const c = this.coop;
+    if (c && this.player !== c.p2 && !c.p2.downed) c.p2.hp = Math.min(c.p2.maxHp, c.p2.hp + amount);
+    if (c && (this.player === c.p2 ? c.p2.downed : c.p1Down)) return;
     const room = this.player.maxHp - this.player.hp;
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
     const over = amount - Math.max(0, room);
@@ -6280,6 +6300,165 @@ export class GhostGame {
     e.hitFlash = 1;
     this.spawnFloatText(e.pos, "Stagger!", { color: "hsl(40 95% 70%)", size: 13, vy: -60 });
     this.fx.shockwave(e.pos.x, e.pos.y, e.size + 16, { hue: 40, light: 80, life: 0.25, width: 3 });
+  }
+
+  // ===== LOCAL CO-OP (3.25) =====
+  /** Set before start(): run with a second local player. */
+  coopEnabled = false;
+  coop: { p2: Player & { downed: boolean; revive: number }; p1Down: boolean; p1Revive: number } | null = null;
+  p2Input: CoopInput = { up: false, down: false, left: false, right: false, joyDx: 0, joyDy: 0, joyActive: false, aimX: 0, aimY: 0, aimActive: false, attack: false, padAttack: false, dashPressed: false };
+  setP2Input(i: Partial<CoopInput>) { Object.assign(this.p2Input, i); }
+  private makeP2(): Player & { downed: boolean; revive: number } {
+    const p = this.player;
+    return {
+      pos: { x: p.pos.x + 60, y: p.pos.y }, vel: { x: 0, y: 0 }, facing: p.facing,
+      hp: p.maxHp, maxHp: p.maxHp, attackCooldown: 0, attackAnim: 0, parryWindow: 0, parryCooldown: 0,
+      invuln: 0, dashCooldown: 0, hitFlash: 0, deflectTimer: 0, dashTimer: 0, dashAng: 0, dashHitIds: new Set<number>(),
+      swingDir: 1, swingWeaponId: null, downed: false, revive: 0,
+    };
+  }
+  /** Run fn with Player 2 standing in as "the player" (enemy AI, katana swing, drawing). */
+  asP2<T>(fn: () => T): T {
+    const save = this.player;
+    this.player = this.coop!.p2;
+    try { return fn(); } finally { this.player = save; }
+  }
+  /** Player 2 takes a hit: shares the team's defense perks, but no blocking or class shields. */
+  hitP2(e: Enemy | null, baseDamage: number, source?: string) {
+    const c = this.coop!, p2 = c.p2;
+    if (p2.downed || p2.invuln > 0 || p2.dashTimer > 0) return;
+    const mitigation = Math.max(1 - this.diffDef.drCap, this.mitigationMul());
+    const dmg = Math.max(1, Math.round(this.scaleEnemyDamage(baseDamage, false) * mitigation * this.commanderMul(e)));
+    if (e && e.state !== "dead" && this.perks.thorns > 0) this.reflectDamage(e, this.perks.thorns, "Thorns");
+    p2.hp -= dmg;
+    p2.invuln = 0.6;
+    p2.hitFlash = 1;
+    this.run.damageTaken += dmg;
+    this.spawnFloatText(p2.pos, `-${dmg}`, { color: "hsl(0 85% 65%)", size: 13, vy: -50 });
+    audio.play("playerHit");
+    if (p2.hp <= 0) {
+      p2.hp = 0;
+      p2.downed = true;
+      p2.revive = 0;
+      if (c.p1Down) { c.p1Down = false; if (source) this.lastHitBy = source; return; }   // both down → the defeat check ends the run
+      this.flash("Player 2 is down! Player 1: stand next to them to revive.");
+    }
+  }
+  private updateCoop(dt: number) {
+    const c = this.coop!, p1 = this.player, p2 = c.p2, I = this.p2Input;
+    p2.maxHp = p1.maxHp;
+    p2.hp = Math.min(p2.hp, p2.maxHp);
+    p2.attackCooldown = Math.max(0, p2.attackCooldown - dt);
+    p2.invuln = Math.max(0, p2.invuln - dt);
+    p2.dashCooldown = Math.max(0, p2.dashCooldown - dt);
+    p2.hitFlash = Math.max(0, p2.hitFlash - dt * 4);
+    if (p2.attackAnim > 0) p2.attackAnim = Math.max(0, p2.attackAnim - dt * 3.5);
+    p2.dashTimer = Math.max(0, p2.dashTimer - dt);
+    // Reviving: stand next to your downed partner.
+    const near = Math.hypot(p1.pos.x - p2.pos.x, p1.pos.y - p2.pos.y) < COOP.reviveRange;
+    if (c.p1Down) {
+      c.p1Revive = near && !p2.downed ? c.p1Revive + dt : Math.max(0, c.p1Revive - dt * 0.5);
+      if (c.p1Revive >= COOP.reviveTime) {
+        c.p1Down = false; c.p1Revive = 0;
+        p1.hp = Math.max(1, Math.round(p1.maxHp * COOP.reviveHp)); p1.invuln = 2;
+        this.spawnFloatText(p1.pos, "Revived!", { color: "hsl(140 70% 70%)", size: 15, vy: -60 });
+        audio.play("levelUp");
+      }
+    }
+    if (p2.downed) {
+      p2.revive = near && !c.p1Down ? p2.revive + dt : Math.max(0, p2.revive - dt * 0.5);
+      if (p2.revive >= COOP.reviveTime) {
+        p2.downed = false; p2.revive = 0;
+        p2.hp = Math.max(1, Math.round(p2.maxHp * COOP.reviveHp)); p2.invuln = 2;
+        this.spawnFloatText(p2.pos, "Revived!", { color: "hsl(140 70% 70%)", size: 15, vy: -60 });
+        audio.play("levelUp");
+      }
+      I.dashPressed = false;
+      return;
+    }
+    // Movement (left stick or arrow keys).
+    let mx = (I.right ? 1 : 0) - (I.left ? 1 : 0), my = (I.down ? 1 : 0) - (I.up ? 1 : 0);
+    if (I.joyActive) { mx = I.joyDx; my = I.joyDy; }
+    const mag = Math.hypot(mx, my);
+    if (mag > 1) { mx /= mag; my /= mag; }
+    if (I.aimActive) p2.facing = Math.atan2(I.aimY, I.aimX);
+    else if (mag > 0.05) p2.facing = Math.atan2(my, mx);
+    if (I.dashPressed && p2.dashCooldown <= 0 && p2.dashTimer <= 0) {
+      p2.dashAng = mag > 0.05 ? Math.atan2(my, mx) : p2.facing;
+      p2.dashTimer = BASE.DASH_DURATION;
+      p2.dashCooldown = BASE.DASH_COOLDOWN * this.perks.dashCdMul;
+      p2.invuln = Math.max(p2.invuln, BASE.DASH_IFRAMES);
+    }
+    I.dashPressed = false;
+    if (p2.dashTimer > 0) {
+      const sp = BASE.DASH_DISTANCE / BASE.DASH_DURATION;
+      p2.vel.x = Math.cos(p2.dashAng) * sp; p2.vel.y = Math.sin(p2.dashAng) * sp;
+    } else {
+      const sp = BASE.PLAYER_SPEED * moveSpeedFromMul(this.perks.speedMul) * (this.stats.buffWindCharmRemaining > 0 ? 1.3 : 1);
+      p2.vel.x = mx * sp; p2.vel.y = my * sp;
+    }
+    p2.pos.x = Math.max(20, Math.min(this.worldW - 20, p2.pos.x + p2.vel.x * dt));
+    p2.pos.y = Math.max(20, Math.min(this.worldH - 20, p2.pos.y + p2.vel.y * dt));
+    // Tether: the camera frames both of you, so you can't drift off-screen from each other.
+    const maxX = this.width * COOP.tether, maxY = this.height * COOP.tether;
+    const dx = p2.pos.x - p1.pos.x, dy = p2.pos.y - p1.pos.y;
+    const ox = Math.max(0, Math.abs(dx) - maxX), oy = Math.max(0, Math.abs(dy) - maxY);
+    if (ox > 0 || oy > 0) {
+      // Pull whoever is moving away back in (if P1 is down, only P2 is pulled).
+      const share = c.p1Down ? 1 : 0.5;
+      p2.pos.x -= Math.sign(dx) * ox * share; p2.pos.y -= Math.sign(dy) * oy * share;
+      if (!c.p1Down) { p1.pos.x += Math.sign(dx) * ox * 0.5; p1.pos.y += Math.sign(dy) * oy * 0.5; }
+    }
+    // Katana: hold attack to swing. Without a right stick, aim at the nearest foe in reach.
+    if ((I.attack || I.padAttack) && p2.attackCooldown <= 0) {
+      if (!I.aimActive) {
+        let best: Enemy | null = null, bd = 170;
+        for (const e of this.enemies) {
+          if (e.state === "dead") continue;
+          const d = Math.hypot(e.pos.x - p2.pos.x, e.pos.y - p2.pos.y) - e.size;
+          if (d < bd) { bd = d; best = e; }
+        }
+        if (best) p2.facing = Math.atan2(best.pos.y - p2.pos.y, best.pos.x - p2.pos.x);
+      }
+      this.asP2(() => this.doPlayerAttack());
+    }
+  }
+  /** Draw Player 2 (tinted), their HP bar, and revive rings for anyone who's down. */
+  private drawCoop() {
+    const c = this.coop;
+    if (!c) return;
+    const ctx = this.ctx, p2 = c.p2;
+    ctx.save();
+    ctx.filter = "hue-rotate(150deg) saturate(1.2)";
+    if (p2.downed) ctx.globalAlpha = 0.45;
+    else if (p2.invuln > 0 && p2.dashTimer <= 0 && Math.floor(this.elapsed * 20) % 2) ctx.globalAlpha = 0.6;
+    this.asP2(() => this.drawPlayer());
+    ctx.restore();
+    const tag = (pl: Player, label: string, color: string, showBar: boolean) => {
+      const x = pl.pos.x, y = pl.pos.y - BASE.PLAYER_RADIUS - 26;
+      ctx.save();
+      ctx.font = "bold 11px system-ui, sans-serif"; ctx.textAlign = "center";
+      ctx.fillStyle = color; ctx.fillText(label, x, y - 6);
+      if (showBar) {
+        ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(x - 22, y, 44, 5);
+        ctx.fillStyle = color; ctx.fillRect(x - 22, y, 44 * Math.max(0, pl.hp / pl.maxHp), 5);
+      }
+      ctx.restore();
+    };
+    tag(this.player, "P1", "hsl(0 80% 68%)", false);
+    tag(p2, "P2", "hsl(195 85% 65%)", true);
+    const ring = (pl: Player, t: number) => {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.25)"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(pl.pos.x, pl.pos.y, COOP.reviveRange, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "hsl(140 70% 65%)";
+      ctx.beginPath(); ctx.arc(pl.pos.x, pl.pos.y, COOP.reviveRange, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, t / COOP.reviveTime)); ctx.stroke();
+      ctx.font = "bold 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+      ctx.fillText("DOWN · stand here to revive", pl.pos.x, pl.pos.y + COOP.reviveRange + 16);
+      ctx.restore();
+    };
+    if (c.p1Down) ring(this.player, c.p1Revive);
+    if (p2.downed) ring(p2, p2.revive);
   }
 
   // ===== DASH STRIKES (3.24) =====
@@ -7337,7 +7516,8 @@ export class GhostGame {
     const dt = dtRaw * this.timeScale;
     this.elapsed += dt;
 
-    this.updatePlayer(dt);
+    if (!this.coop?.p1Down) this.updatePlayer(dt);
+    if (this.coop) this.updateCoop(dt);
     this.updateEnemies(dt);
     this.updateEnemyProjectiles(dt);
     this.updateHazards(dt);
@@ -7407,7 +7587,7 @@ export class GhostGame {
       if (this.stats.messageTimer <= 0) this.emitStats();
     }
 
-    if (this.player.hp <= 0) {
+    if (this.player.hp <= 0 && !this.coop?.p1Down) {
       // Second wind?
       if (this.perks.hasSecondWind) {
         this.perks.hasSecondWind = false;
@@ -7415,6 +7595,13 @@ export class GhostGame {
         this.player.invuln = 1.5;
         this.flash("Second Wind!");
         audio.play("levelUp");
+      } else if (this.coop && !this.coop.p2.downed) {
+        // CO-OP: Player 1 goes down instead of dying; Player 2 can revive them.
+        this.coop.p1Down = true;
+        this.coop.p1Revive = 0;
+        this.player.hp = 0;
+        this.flash("Player 1 is down! Player 2: stand next to them to revive.");
+        audio.play("playerHit");
       } else {
         this.stats.state = "defeat";
         this.emitEvent({ t: "death", by: this.lastHitBy, wave: this.stats.wave });
@@ -8465,6 +8652,10 @@ export class GhostGame {
   // Mirrors the inline melee block in updateEnemies but reusable for
   // assassin dashes and final-boss patterns.
   applyEnemyHit(e: Enemy | null, baseDamage: number, source?: string) {
+    if (this.coop) {
+      if (this.player === this.coop.p2) { this.hitP2(e, baseDamage, source); return; }
+      if (this.coop.p1Down) return;
+    }
     if (this.player.invuln > 0) return;
     if (this.ultMountainTimer > 0) onStoneHitFx(this);
     if (this.ultMountainTimer > 0 || this.ultBloodRageTimer > 0 || this.ultShadowStepTimer > 0) return;
@@ -8678,6 +8869,15 @@ export class GhostGame {
         ep.life = 0;
         continue;
       }
+      // CO-OP: Player 2 can be hit too.
+      if (this.coop && !this.coop.p2.downed) {
+        const p2 = this.coop.p2;
+        if (Math.hypot(p2.pos.x - ep.pos.x, p2.pos.y - ep.pos.y) < BASE.PLAYER_RADIUS + ep.size * 0.5 && p2.dashTimer <= 0 && p2.invuln <= 0) {
+          ep.life = 0;
+          this.hitP2(null, ep.damage, ep.kind === "arrow" ? "archer" : "boss projectile");
+          continue;
+        }
+      }
       // Player collision
       const dx = this.player.pos.x - ep.pos.x;
       const dy = this.player.pos.y - ep.pos.y;
@@ -8739,6 +8939,9 @@ export class GhostGame {
       if (h.t < h.max) continue;
       if (Math.hypot(this.player.pos.x - h.x, this.player.pos.y - h.y) <= h.r + BASE.PLAYER_RADIUS * 0.5) {
         this.applyEnemyHit(null, h.damage, h.src ?? (h.kind === "bomb" ? "bomber" : "boss hazard"));
+      }
+      if (this.coop && Math.hypot(this.coop.p2.pos.x - h.x, this.coop.p2.pos.y - h.y) <= h.r + BASE.PLAYER_RADIUS * 0.5) {
+        this.hitP2(null, h.damage, h.src ?? "hazard");
       }
       if (h.kind === "bomb") {
         this.fx.shockwave(h.x, h.y, h.r * 1.2, { hue: 22, life: 0.4, width: 12, lines: 10 });
@@ -9881,9 +10084,34 @@ export class GhostGame {
   }
 
   updateEnemies(dt: number) {
+    if (!this.coop) this.updateEnemiesFor(dt, this.enemies);
+    else {
+      // CO-OP: each enemy chases the nearer standing player (and keeps that target for a moment).
+      const c = this.coop, p1 = this.player, p2 = c.p2;
+      const forP1: Enemy[] = [], forP2: Enemy[] = [];
+      for (const e of this.enemies) {
+        if (e.state !== "dead" && !e.coopScaled) { e.coopScaled = true; e.hp *= COOP.enemyHp; e.maxHp *= COOP.enemyHp; }
+        if (e.state === "dead") { forP1.push(e); continue; }
+        if (c.p1Down) e.coopTarget = 2;
+        else if (p2.downed) e.coopTarget = 1;
+        else if (!e.coopTarget || this.elapsed >= (e.coopRetarget ?? 0)) {
+          const d1 = Math.hypot(p1.pos.x - e.pos.x, p1.pos.y - e.pos.y), d2 = Math.hypot(p2.pos.x - e.pos.x, p2.pos.y - e.pos.y);
+          e.coopTarget = d2 < d1 ? 2 : 1;
+          e.coopRetarget = this.elapsed + 1;
+        }
+        (e.coopTarget === 2 ? forP2 : forP1).push(e);
+      }
+      this.updateEnemiesFor(dt, forP1);
+      if (forP2.length) this.asP2(() => this.updateEnemiesFor(dt, forP2));
+    }
+    this.separateEnemies(dt);
+    this.enemies = this.enemies.filter(e => !(e.state === "dead" && e.deathTimer <= -0.5));
+  }
+
+  private updateEnemiesFor(dt: number, list: Enemy[]) {
     const p = this.player;
     const hidden = this.stats.state === "playing" && this.playerHidden();
-    for (const e of this.enemies) {
+    for (const e of list) {
       e.hitFlash = Math.max(0, e.hitFlash - dt * 3);
       if (e.state === "dead") {
         e.deathTimer -= dt;
@@ -10312,9 +10540,6 @@ export class GhostGame {
         }
       }
     }
-
-    this.separateEnemies(dt);
-    this.enemies = this.enemies.filter(e => !(e.state === "dead" && e.deathTimer <= -0.5));
   }
 
   separateEnemies(dt: number) {
@@ -10627,7 +10852,8 @@ export class GhostGame {
     drawUltUnder(this, ctx);   // ult visual pass 2: signature ground effects
     drawUltFxUnder(this, ctx);
     this.drawUltAura();
-    this.drawPlayer();
+    if (this.coop?.p1Down) { ctx.save(); ctx.globalAlpha = 0.45; this.drawPlayer(); ctx.restore(); } else this.drawPlayer();
+    this.drawCoop();   // CO-OP
     drawUltOver(this, ctx);    // ult visual pass 2: signature effects on top
     drawUltFxOver(this, ctx);
     this.drawA11yCues();
@@ -16390,8 +16616,12 @@ export class GhostGame {
       o.vel.y *= Math.pow(0.04, dt);
       o.pos.x += o.vel.x * dt;
       o.pos.y += o.vel.y * dt;
-      const dx = this.player.pos.x - o.pos.x;
-      const dy = this.player.pos.y - o.pos.y;
+      // CO-OP: orbs fly to whichever standing player is closer.
+      let tp = this.player.pos;
+      const c = this.coop;
+      if (c && !c.p2.downed && (c.p1Down || Math.hypot(c.p2.pos.x - o.pos.x, c.p2.pos.y - o.pos.y) < Math.hypot(tp.x - o.pos.x, tp.y - o.pos.y))) tp = c.p2.pos;
+      const dx = tp.x - o.pos.x;
+      const dy = tp.y - o.pos.y;
       const d = Math.hypot(dx, dy);
       if (d < MAGNET_R && d > 0.01) {
         const pull = 260 * (1 + (1 - d / MAGNET_R));
