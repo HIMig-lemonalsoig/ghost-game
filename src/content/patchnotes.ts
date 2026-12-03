@@ -12,6 +12,15 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.22.5", date: "2026-12-03", title: "Dressed to Fit", kanji: "装",
+    summary: "Cosmetics now fit the Kitsune properly.",
+    lines: [
+      ["fix", "Kitsune: hats, helmets and headbands sit on her head instead of floating above and behind it, and masks cover her face instead of the back of her head. Fixed for standing, running, walking, every attack, and the front and back views."],
+      ["fix", "Kitsune: headgear is sized to her smaller head."],
+      ["fix", "Kitsune: capes, scarves and banners now show. Her tails used to hide them completely; now they drape across her back, over the tails."],
+    ],
+  },
+  {
     version: "3.22.4", date: "2026-11-29", title: "Choose Your Steel", kanji: "選",
     summary: "Buying a weapon in the shop now asks first and lets you pick which weapon it replaces. Multi-shot volleys no longer multiply damage.",
     lines: [

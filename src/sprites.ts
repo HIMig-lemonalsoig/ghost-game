@@ -9,6 +9,7 @@
 // and hitboxes stay exactly as they were.
 
 import { buildSheets, ONI_LOOK, RAIJIN_LOOK } from "./pixelart";
+import { fitHand } from "./handtracks";
 
 export type CharId = "samurai" | "archer" | "commander" | "kitsune" | "karasu" | "ytengu" | "skwarrior" | "skspear" | "skarcher" | "oni" | "raijin"
   | "onryo" | "kappa" | "taiko" | "bomber" | "mirror" | "yukiwarashi" | "lantern" | "wisp" | "tsukumo" | "mimic" | "boar" | "nue"
@@ -347,7 +348,10 @@ function dyedSheet(key: string, sh: Sheet, dye: { body: string; trim: string }):
 
 // ── Head tracking (where hats and masks go) ──────────────────────────────────
 const heads = new WeakMap<Sheet, Map<number, { hx: number; hy: number }>>();
-function headOf(sh: Sheet, f: number, bodyX: number): { hx: number; hy: number } {
+/** Where to look for the head, in sheet px around the body's centre line (default -5..+12).
+ *  The kitsune leans into her swings, so her head can sit well ahead of centre. */
+export const HEAD_WIN: Partial<Record<string, [number, number]>> = { kitsune: [-3, 24] };
+function headOf(sh: Sheet, f: number, bodyX: number, win: [number, number] = [-5, 12]): { hx: number; hy: number } {
   let m = heads.get(sh);
   if (!m) { m = new Map(); heads.set(sh, m); }
   const hit = m.get(f);
@@ -360,7 +364,7 @@ function headOf(sh: Sheet, f: number, bodyX: number): { hx: number; hy: number }
   const on = (x: number, y: number) => x >= 0 && x < sh.size && px[(y * sh.size + x) * 4 + 3] > 40;
   // The head is the highest part of the body just ahead of its centre line — a banner pole or
   // wings behind the back don't count.
-  const x0 = Math.round(bodyX - 5), x1 = Math.round(bodyX + 12);
+  const x0 = Math.round(bodyX + win[0]), x1 = Math.round(bodyX + win[1]);
   let top = -1;
   for (let y = 0; y < sh.size && top < 0; y++) for (let x = x0; x <= x1; x++) if (on(x, y)) { top = y; break; }
   let sx = 0, n = 0;
@@ -368,6 +372,19 @@ function headOf(sh: Sheet, f: number, bodyX: number): { hx: number; hy: number }
   const out = { hx: n ? sx / n : bodyX, hy: top < 0 ? 0 : top };
   m.set(f, out);
   return out;
+}
+
+/** Bodies whose attack-clip heads are taken from the samurai's (same skeleton poses, mapped with
+ *  the hand fit), because their own head finder trips on ears and tails when they lean. */
+const HEAD_FROM_SAMURAI = new Set(["kitsune"]);
+function headFromSamurai(id: CharId, anim: Anim, f: number, sh: Sheet): { hx: number; hy: number } | null {
+  if (!HEAD_FROM_SAMURAI.has(id) || !anim.startsWith("Bare_") || /Idle|Run|Ref/.test(anim)) return null;
+  const ref = imageFor("samurai", anim, "base");
+  if (!ref || ref.sh.frames !== sh.frames) return null;
+  const rcx = ref.sh.own?.[f]?.cx ?? anchorOf("samurai").cx;
+  const h = headOf(ref.sh, f, rcx);
+  const r = 128 / ref.sh.size, [x, y] = fitHand(id, h.hx * r, h.hy * r);   // fit is measured in 128px frames
+  return { hx: x * sh.size / 128, hy: y * sh.size / 128 };
 }
 
 /** A sheet recoloured to one flat colour (cached per colour), for outlines. */
@@ -415,10 +432,12 @@ export function drawChar(ctx: CanvasRenderingContext2D, id: CharId, anim: Anim, 
   }
   let head: { hx: number; hy: number } | null = null;
   if (o.layers) {
-    const hd = headOf(sh, f, ax);
-    const fix = HEAD_FIX[id], hu = o.height * 0.2;   // some heads have ears/beaks that pull the finder off-centre
+    const mapped = headFromSamurai(id, anim, f, sh);
+    const hd = mapped ?? headOf(sh, f, ax, HEAD_WIN[id]);
+    const hf = HEAD_FIX[id], fix = hf ? (mapped ? (hf.atk ?? hf.side) : /Up|Down/.test(anim) ? hf.vert : /Idle$/.test(anim) ? (hf.idle ?? hf.side) : hf.side) : null;   // some heads have ears/beaks that pull the finder off-centre
+    const hu = o.height * 0.2;
     head = { hx: dx + hd.hx * k + (fix?.dx ?? 0) * hu, hy: dy + hd.hy * k + (fix?.dy ?? 0) * hu };
-    o.layers.behind?.(head.hx, head.hy, o.height * 0.2, ctx);
+    if (!hf?.backOver) o.layers.behind?.(head.hx, head.hy, hu * (hf?.s ?? 1), ctx);
   }
   const hp = o.held?.at(f) ?? null;
   if (hp && o.held!.behind) o.held!.draw(ctx, dx + hp[0] * k, dy + hp[1] * k, hp[2]);
@@ -428,7 +447,8 @@ export function drawChar(ctx: CanvasRenderingContext2D, id: CharId, anim: Anim, 
     const r = 3.5, sx = Math.round(hp[0] - r), sy = Math.round(hp[1] - r), w = Math.round(r * 2);   // the fist, back over the grip
     ctx.drawImage(im.src, f * sh.size + sx, sy, w, w, dx + sx * k, dy + sy * k, w * k, w * k);
   }
-  if (head) o.layers!.front?.(head.hx, head.hy, o.height * 0.2, ctx);
+  if (head && HEAD_FIX[id]?.backOver) o.layers!.behind?.(head.hx, head.hy, o.height * 0.2 * (HEAD_FIX[id]?.s ?? 1), ctx);
+  if (head) o.layers!.front?.(head.hx, head.hy, o.height * 0.2 * (HEAD_FIX[id]?.s ?? 1), ctx);
   if (o.flash && o.flash > 0) {
     const fl = imageFor(id, anim, "flash");
     if (fl) {
@@ -534,7 +554,15 @@ export function drawProp(ctx: CanvasRenderingContext2D, key: string, x: number, 
 }
 
 /** Per-body nudge of the detected head (head units; +x = forward). */
-const HEAD_FIX: Partial<Record<string, { dx: number; dy: number }>> = { kitsune: { dx: -0.18, dy: 0.12 } };
+/** Per-body head fix for cosmetics: offsets in head units (+x = forward) for side views and for
+ *  front/back views, and `s` = head size vs the samurai's (hats and masks scale with it).
+ *  The kitsune's head finder lands on her ear tips, so side views pull down and forward onto her face. */
+type HeadNudge = { dx: number; dy: number };
+// backOver: back items (capes, scarves, banners) draw over the body, not behind it. The kitsune's
+// tails fill her back, so anything drawn behind her is hidden; drawn over, a cape drapes across her back.
+export const HEAD_FIX: Partial<Record<string, { side: HeadNudge; idle?: HeadNudge; vert: HeadNudge; atk?: HeadNudge; s: number; backOver?: boolean }>> = {
+  kitsune: { side: { dx: 0.02, dy: 0.5 }, idle: { dx: 0.36, dy: 0.45 }, vert: { dx: 0, dy: 0.48 }, atk: { dx: -0.42, dy: 0.1 }, s: 0.85, backOver: true },
+};
 
 /** Draw a cosmetic `w` px wide so the chosen point of its drawn area lands on (ax, ay):
  *  "bottom" = bottom-centre, "center", or "topright" (where a cape meets the shoulders). */
