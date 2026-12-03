@@ -42,6 +42,36 @@ describe("consolidated game systems", () => {
     }
   });
 
+  // 3.23 fairness: a MAXED tank build (full thorns, shrug-off, guard, defense, HP) that only
+  // holds its shield and never swings must still die, and sooner on harder difficulties.
+  it("a maxed block-only tank still dies, faster on harder difficulties", () => {
+    const survived: Record<string, number> = {};
+    for (const diff of ["easy", "normal", "death"] as const) {
+      const game = createGame();
+      game.difficulty = diff;
+      game.start("sohei", "tate");
+      game.equipWeapons(["tate", "katana"]);
+      game.stats.secondaryActiveSlot = 0;
+      const P = game.perks;
+      Object.assign(P, { thorns: 1.5, shrugStacks: 6, blockRegen: P.blockRegen + 4, defense: 120, hpRegen: P.hpRegen + 2, guardDrainMul: 0.36, riposte: 3 });
+      P.blockHpBase += 80; P.maxHpBonus += 150;
+      game.player.maxHp = 100 + P.maxHpBonus; game.player.hp = game.player.maxHp;
+      let t = 0;
+      while (t < 1200 && game.stats.state !== "defeat" && game.stats.state !== "victory") {
+        if (game.stats.state === "levelup") game.skipLevelUp();
+        else if (game.stats.state === "shop") game.closeShop();
+        else if (game.stats.state !== "playing") break;
+        game.input.blockHeld = true;
+        game.update(1 / 30);
+        t += 1 / 30;
+      }
+      expect(game.stats.state, diff).toBe("defeat");
+      survived[diff] = t;
+    }
+    expect(survived.easy).toBeGreaterThan(survived.normal);
+    expect(survived.normal).toBeGreaterThan(survived.death);
+  }, 120_000);
+
   it("saves and restores a run including weapons and consumables", () => {
     const game = createGame();
     game.start("samurai", "katana");

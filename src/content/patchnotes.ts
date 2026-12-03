@@ -12,6 +12,24 @@ export interface PatchNote { version: string; date: string; title: string; kanji
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.23", date: "2026-12-03", title: "Shield and Thorn", kanji: "盾",
+    summary: "Blocking, thorns and stagger reworked so tank builds are strong but fair, and harder on harder difficulties. New defense perks and shop items.",
+    lines: [
+      ["change", "Blocking: holding block no longer makes you invulnerable. Your guard soaks a share of each hit (90% on Easy down to 55% on Death) until the guard pool runs out. A guard you aren't holding still soaks 60% of that."],
+      ["new", "Shield parry: raise your block just before a hit lands to cancel it completely, stun the attacker and throw the hit back at them. The window is 0.30s on Easy down to 0.12s on Death, and you can parry again after 0.6s."],
+      ["new", "Thorns now work for every build, not just the Sōhei: foes that hit you take a share of the hit back. Thorns still work while you block (at half strength), and when a shield absorbs a hit. Bosses take a capped amount per hit."],
+      ["new", "Stagger: every enemy has a hidden poise bar. Heavy weapons empty it quickly; when it breaks the enemy is stunned for over a second (\"Stagger!\"). Bigger enemies and bosses have bigger bars, a boss's bar grows after each break, and harder difficulties have bigger bars."],
+      ["change", "Hitstun: a normal hit now makes enemies flinch only briefly, so light weapons can't stun-lock. Long stuns come from staggers and parries."],
+      ["new", "Defense perks: Iron Wall (+block HP and regen, lets any build block), Steady Guard (guard drains slower), Thorn Mail and Bramble Armor (thorns), Stone Ward (chance to shrug off a hit), Riposte (a parry slashes everything around you), Frozen Guard (foes you block or parry are slowed)."],
+      ["new", "Shop: Bramble Charm (thorns), Stone Amulet (shrug-off chance), Lacquered Guard (block HP and regen)."],
+      ["change", "Perfect Guard now also widens the shield-parry window."],
+      ["nerf", "Damage reduction: everything that cuts the damage you take now stacks up to a cap per difficulty: 85% on Easy, 80% Medium, 75% Normal, 65% Hard, 55% Death."],
+      ["nerf", "Healing is weaker on Hard (85%) and Death (70%). Easy, Medium and Normal are unchanged."],
+      ["change", "Sōhei: their built-in thorns now use the new thorns stat (60%)."],
+      ["new", "Pause screen: shows guard soak, parry window, guard drain, thorns, shrug-off chance, Riposte and your damage-reduction cap."],
+    ],
+  },
+  {
     version: "3.22.5", date: "2026-12-03", title: "Dressed to Fit", kanji: "装",
     summary: "Cosmetics now fit the Kitsune properly.",
     lines: [

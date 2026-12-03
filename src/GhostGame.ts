@@ -923,7 +923,7 @@ export type ShopEffectId =
   | "perk_drifting_leaves"
   | "perk_soul_collector"
   | "shop_lucky_coin" | "shop_bounty" | "shop_spirit_bell" | "shop_battle_drum" | "shop_dash_talisman"
-  | "shop_gamble" | "shop_oni_mask" | "shop_fire_charm" | "shop_thunder_charm" | "shop_reaper_bell" | "shop_fortune"
+  | "shop_gamble" | "shop_oni_mask" | "shop_fire_charm" | "shop_bramble_charm" | "shop_stone_amulet" | "shop_lacquer_guard" | "shop_thunder_charm" | "shop_reaper_bell" | "shop_fortune"
   | "shop_whetted_eye" | "shop_assassin_ledger" | "shop_night_lantern"
   | "shop_wide_brush" | "shop_full_quiver" | "shop_maneki" | "shop_scholar_brush" | "shop_lodestone" | "shop_frost_talisman"
   // ===== Secondary weapon scrolls (equip into open slot, or replace slot 2) =====
@@ -972,6 +972,10 @@ export const SHOP_POOL: PoolEntry[] = [
   { effect: "ammo_regen",    kanji: "練", name: "Trained Hand",      desc: "−25% secondary regen time.",               priceMin: 35, priceMax: 50, rarity: "rare"     },
   { effect: "secondary_dmg_global", kanji: "矢", name: "Sharpened Tips", desc: "+12% damage to ALL secondary weapons.", priceMin: 38, priceMax: 55, rarity: "rare" },
   { effect: "lifesteal",     kanji: "吸", name: "Crimson Rite",      desc: "Heal +1 HP on every kill (per-kill heal capped at 6).",          priceMin: 40, priceMax: 55, rarity: "rare"     },
+  // DEFENSE (3.23)
+  { effect: "shop_bramble_charm", kanji: "茨", name: "Bramble Charm",  desc: "+20% thorns: foes that hit you take a share back (half while blocking).", priceMin: 28, priceMax: 40, rarity: "common" },
+  { effect: "shop_stone_amulet",  kanji: "石", name: "Stone Amulet",   desc: "+8% chance to shrug off a hit completely (max 30%).", priceMin: 30, priceMax: 42, rarity: "common" },
+  { effect: "shop_lacquer_guard", kanji: "漆", name: "Lacquered Guard", desc: "+25 block HP and +1 block regen/s.",                priceMin: 40, priceMax: 56, rarity: "rare" },
   { effect: "hp_regen",      kanji: "息", name: "Steady Breath",     desc: "+0.5 HP/s passive regeneration.",          priceMin: 30, priceMax: 45, rarity: "rare"     },
   // ===== Stat upgrades (rarity-tiered) =====
   // Damage — Katana (always available).
@@ -1289,12 +1293,24 @@ export type Difficulty = "easy" | "medium" | "normal" | "hard" | "death";
 export const DIFFICULTIES: Record<Difficulty, {
   name: string; kanji: string; desc: string; color: string;
   hp: number; dmg: number; speed: number; density: number; coins: number; tele: number;
+  // DEFENSE (3.23): fairness limits for tank builds, tighter on harder difficulties.
+  drCap: number;       // most of a hit ALL damage reduction together can remove (defense, perks, guard, banner…)
+  guard: number;       // share of a hit a raised shield stops (a parry stops all of it)
+  parry: number;       // seconds after raising the shield that count as a parry
+  thornsBoss: number;  // most a single thorns/parry reflect can take off a boss (share of its max HP)
+  heal: number;        // healing multiplier
+  poise: number;       // enemy poise multiplier (how much it takes to stagger them)
 }> = {
-  easy:   { name: "Easy",   kanji: "楽", color: "hsl(140 55% 60%)", desc: "Weaker, slower, fewer foes, longer attack warnings, more coins.", hp: 0.65, dmg: 0.55, speed: 0.9,  density: 0.8,  coins: 1.25, tele: 1.25 },
-  medium: { name: "Medium", kanji: "中", color: "hsl(190 60% 60%)", desc: "A gentler fight: foes hit softer and there are fewer of them.",  hp: 0.82, dmg: 0.78, speed: 0.95, density: 0.9,  coins: 1.1,  tele: 1.1 },
-  normal: { name: "Normal", kanji: "常", color: "hsl(42 80% 62%)",  desc: "The intended challenge.",                                          hp: 1,    dmg: 1,    speed: 1,    density: 1,    coins: 1,    tele: 1 },
-  hard:   { name: "Hard",   kanji: "難", color: "hsl(20 85% 58%)",  desc: "Tougher, faster foes that hit harder and come in bigger numbers.", hp: 1.3,  dmg: 1.3,  speed: 1.06, density: 1.15, coins: 0.95, tele: 0.92 },
-  death:  { name: "Death",  kanji: "死", color: "hsl(358 80% 58%)", desc: "Brutal. Huge, fast, deadly hordes and barely any warning.",       hp: 1.75, dmg: 1.8,  speed: 1.12, density: 1.3,  coins: 0.9,  tele: 0.8 },
+  easy:   { name: "Easy",   kanji: "楽", color: "hsl(140 55% 60%)", desc: "Weaker, slower, fewer foes, longer attack warnings, more coins.", hp: 0.65, dmg: 0.55, speed: 0.9,  density: 0.8,  coins: 1.25, tele: 1.25,
+            drCap: 0.85, guard: 0.9,  parry: 0.30, thornsBoss: 0.04,  heal: 1,    poise: 0.8 },
+  medium: { name: "Medium", kanji: "中", color: "hsl(190 60% 60%)", desc: "A gentler fight: foes hit softer and there are fewer of them.",  hp: 0.82, dmg: 0.78, speed: 0.95, density: 0.9,  coins: 1.1,  tele: 1.1,
+            drCap: 0.80, guard: 0.8,  parry: 0.25, thornsBoss: 0.03,  heal: 1,    poise: 0.9 },
+  normal: { name: "Normal", kanji: "常", color: "hsl(42 80% 62%)",  desc: "The intended challenge.",                                          hp: 1,    dmg: 1,    speed: 1,    density: 1,    coins: 1,    tele: 1,
+            drCap: 0.75, guard: 0.75, parry: 0.20, thornsBoss: 0.025, heal: 1,    poise: 1 },
+  hard:   { name: "Hard",   kanji: "難", color: "hsl(20 85% 58%)",  desc: "Tougher, faster foes that hit harder and come in bigger numbers.", hp: 1.3,  dmg: 1.3,  speed: 1.06, density: 1.15, coins: 0.95, tele: 0.92,
+            drCap: 0.65, guard: 0.65, parry: 0.15, thornsBoss: 0.02,  heal: 0.85, poise: 1.2 },
+  death:  { name: "Death",  kanji: "死", color: "hsl(358 80% 58%)", desc: "Brutal. Huge, fast, deadly hordes and barely any warning.",       hp: 1.75, dmg: 1.8,  speed: 1.12, density: 1.3,  coins: 0.9,  tele: 0.8,
+            drCap: 0.55, guard: 0.55, parry: 0.12, thornsBoss: 0.015, heal: 0.7,  poise: 1.4 },
 };
 
 /** Shrine of Ancestors bonuses for a run (see src/unlocks.ts). */
@@ -2928,6 +2944,10 @@ interface Enemy {
   // 0 = no resist (full hitstun applied). 0.5 = halves applied stun.
   // 0.95 = nearly immune. Set per-archetype in makeEnemy.
   hitstunResist: number;
+  // ── POISE (3.23): heavy hits fill a stagger bar; when it breaks the foe is stunned for real ──
+  poise?: number;      // what's left of the bar (lazily set on first hit)
+  poiseMax?: number;
+  poiseAt?: number;    // elapsed time of the last poise damage (regen starts 1.5s later)
   bossKind?: BossKind;
   chill?: number;     // seconds spent inside Yuki-onna's blizzard
   // ── Elite affixes (src/content/elites.ts) ──
@@ -3213,6 +3233,14 @@ const MIN_DAMAGE_PER_HIT = 1;
 // this only caps the additive base value from perks/shop.
 // Raised to support the new "rare = +5" / "legendary = +25" stat upgrades.
 const MAX_KATANA_DAMAGE = 200;
+/** DEFENSE (3.23): after raising the shield, this long must pass before a new raise opens another parry window. */
+const PARRY_RELOCK = 0.6;
+/** A shield that isn't raised still soaks hits from the block pool, but only this share of the guard. */
+const PASSIVE_GUARD = 0.6;
+/** POISE (3.23): poise damage per second of a weapon's listed hitstun. */
+const POISE_PER_STUN = 20;
+/** DEFENSE (3.23): total thorns from every source. */
+const THORNS_MAX = 1.5;
 /** How much of a full shot each extra volley shot adds (evolution / +projectile perks). */
 const VOLLEY_EVO = 0.6, VOLLEY_PERK = 0.4;
 
@@ -3273,7 +3301,15 @@ export const PERK_POOL: Omit<PerkChoice, never>[] = [
   { id: "swift_step", kanji: "歩", name: "Swift Step", desc: "+12% movement speed", rarity: "common" },
   { id: "ghost_step", kanji: "影", name: "Ghost Step", desc: "+50% stealth-kill range", rarity: "common" },
   { id: "momentum", kanji: "勢", name: "Momentum", desc: "Each kill cuts ability cooldowns by 1s", rarity: "common" },
-  { id: "perfect_guard", kanji: "守", name: "Perfect Guard", desc: "+40% Deflect window duration", rarity: "rare" },
+  { id: "perfect_guard", kanji: "守", name: "Perfect Guard", desc: "+40% Deflect and shield-parry window", rarity: "rare" },
+  // DEFENSE (3.23): guard, thorns and shrug-off lines (thorns work for every build, half while blocking).
+  { id: "iron_wall",     kanji: "壁", name: "Iron Wall",     desc: "+20 block HP and +1 block regen/s (lets any build hold block)", rarity: "common" },
+  { id: "steady_guard",  kanji: "構", name: "Steady Guard",  desc: "Holding block drains your guard 40% slower", rarity: "rare" },
+  { id: "thorn_mail",    kanji: "棘", name: "Thorn Mail",    desc: "+25% thorns: foes that hit you take a share of the hit back", rarity: "common" },
+  { id: "bramble_armor", kanji: "茨", name: "Bramble Armor", desc: "+50% thorns (bosses take a capped amount)", rarity: "rare" },
+  { id: "stone_ward",    kanji: "石", name: "Stone Ward",    desc: "+8% chance to shrug off a hit completely (max 30%)", rarity: "common" },
+  { id: "riposte",       kanji: "返", name: "Riposte",       desc: "A shield parry slashes every foe around you for 150% damage", rarity: "rare" },
+  { id: "frozen_guard",  kanji: "凍", name: "Frozen Guard",  desc: "Foes you block or parry are slowed for 2s", rarity: "rare" },
   { id: "vampire", kanji: "血", name: "Bloodlust", desc: "Heal 2 HP on kill (capped at +6 HP/kill total)", rarity: "rare" },
   { id: "exec_parry", kanji: "決", name: "Counter Strike", desc: "Deflect bursts deal +3 damage to the attacker", rarity: "rare" },
   { id: "second_wind", kanji: "息", name: "Second Wind", desc: "Survive one fatal blow per wave", rarity: "rare" },
@@ -3369,7 +3405,13 @@ interface Perks {
   maxHpBonus: number;
   speedMul: number;
   stealthRangeMul: number;
-  parryWindowMul: number;
+  parryWindowMul: number;     // Deflect AND shield-parry window
+  // ── DEFENSE (3.23) ──
+  thorns: number;             // attackers take this share of their normal hit back (also when you block)
+  shrugStacks: number;        // each stack: 8% chance (diminishing) to shrug off a hit entirely
+  guardDrainMul: number;      // raised-shield drain multiplier (lower = hold longer)
+  riposte: number;            // parries release a shockwave of this many katana hits (0 = off)
+  guardSlow: boolean;         // foes you block or parry are slowed
   healOnKill: number;
   parryDamage: number;
   secondWindAvailable: boolean;
@@ -3504,6 +3546,7 @@ const defaultPerks = (): Perks => ({
   speedMul: 1,
   stealthRangeMul: 1,
   parryWindowMul: 1,
+  thorns: 0, shrugStacks: 0, guardDrainMul: 1, riposte: 0, guardSlow: false,
   healOnKill: 0,
   parryDamage: 0,
   secondWindAvailable: false,
@@ -4636,6 +4679,7 @@ export class GhostGame {
         this.perks.speedMul *= 0.95;
         this.perks.blockHpBase += 15;
         this.perks.blockRegen += 1.0;
+        this.perks.thorns += 0.6;   // SIGNATURE Thorns (3.23: now the shared thorns stat, so it works while blocking)
         break;
     }
     // Enforce HP cap after class bonuses are applied so no class can
@@ -4761,6 +4805,9 @@ export class GhostGame {
     add(critFromPoints(P.critChance) < 0.15, "shop_assassin_ledger");   // CRIT STEP: crit damage needs crit first
     add(P.extraProjectiles >= 4 || !this.hasProjectileWeapon(), "shop_full_quiver");   // STEP 3
     add(P.hpRegen >= C.hpRegen - 1e-6, "hp_regen");
+    add(P.thorns >= THORNS_MAX - 1e-6, "shop_bramble_charm");
+    add(this.shrugChance() >= 0.3 - 1e-6, "shop_stone_amulet");
+    add(P.blockHpBase >= 150, "shop_lacquer_guard");
     add(P.monMul >= C.monMul - 1e-6, "shop_lucky_coin");
     add(P.ultChargeMul >= C.ultChargeMul - 1e-6, "shop_spirit_bell");
     add(P.abilityHaste >= C.abilityHaste - 1e-6, "shop_battle_drum");
@@ -4806,7 +4853,12 @@ export class GhostGame {
   // buffer for clutch plays — but the time-to-kill stays in a sane
   // window. Defense (damageTakenMul) is still a real flat multiplier
   // on top, clamped to the 15% cap.
-  private scaleEnemyDamage(raw: number): number {
+  /** Damage-reduction layers that multiply: perk %DR (own 15% cap) × defense curve. */
+  private mitigationMul(): number {
+    const defMul = Math.max(MIN_DAMAGE_TAKEN_MUL, this.perks.damageTakenMul);
+    return defMul * (1 - defenseReduction(Math.max(0, this.perks.defense)));
+  }
+  private scaleEnemyDamage(raw: number, withMitigation = true): number {
     if (!this.player) return Math.max(1, Math.round(raw));
     // Baseline: 100 HP = 1.0× (the values designers wrote in the
     // spawn tables). Scale grows sub-linearly so HP-heavy classes
@@ -4814,10 +4866,10 @@ export class GhostGame {
     // harder than a 100 HP class — but absorbs ~3.5× more total.
     const hpRatio = Math.max(0.75, this.player.maxHp / 100);
     const hpScale = Math.min(1.6, 0.75 + (hpRatio - 0.75) * 0.55);
-    const defMul = Math.max(MIN_DAMAGE_TAKEN_MUL, this.perks.damageTakenMul) * (1 + 0.15 * this.vr("sharp_steel"));   // VOW Sharp Steel
-    // Defense: a % of every hit, on a diminishing curve (max 80%).
-    const armor = 1 - defenseReduction(Math.max(0, this.perks.defense));
-    return Math.max(1, Math.round(raw * hpScale * defMul * armor * (1 - this.assistDR) * (this.omenDef?.dmgIn ?? 1) * this.curseDmgIn));   // A11Y Assist, OMEN, ARENA SHRINE
+    const vow = 1 + 0.15 * this.vr("sharp_steel");   // VOW Sharp Steel
+    // Defense: a % of every hit, on a diminishing curve (max 80%) — see mitigationMul().
+    const mit = withMitigation ? this.mitigationMul() : 1;
+    return Math.max(1, Math.round(raw * hpScale * vow * mit * (1 - this.assistDR) * (this.omenDef?.dmgIn ?? 1) * this.curseDmgIn));   // A11Y Assist, OMEN, ARENA SHRINE
   }
 
   spawnPetals(n: number) {
@@ -5220,6 +5272,7 @@ export class GhostGame {
   /** Heal the player; Yamabushi turns the overflow into a shield. */
   healPlayer(amount: number) {
     amount *= 1 - 0.25 * this.vr("thin_blood");   // VOW Thin Blood
+    amount *= this.diffDef.heal;                    // DEFENSE (3.23): less healing on Hard / Death
     if (amount <= 0) return;
     const room = this.player.maxHp - this.player.hp;
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
@@ -6100,6 +6153,13 @@ export class GhostGame {
         ["Damage taken", this.perks.damageTakenMul < 1 ? `−${Math.round((1 - Math.max(MIN_DAMAGE_TAKEN_MUL, this.perks.damageTakenMul)) * 100)}%` : ""],
         ["Block HP", this.stats.blockHpMax > 0 ? `${this.stats.blockHpMax}` : ""],
         ["Block regen", this.perks.blockRegen > 0 ? `${this.perks.blockRegen.toFixed(1)}/s` : ""],
+        ["Guard (block soak)", this.stats.blockHpMax > 0 ? `${Math.round(this.diffDef.guard * 100)}% held · ${Math.round(this.diffDef.guard * PASSIVE_GUARD * 100)}% passive` : ""],
+        ["Parry window", this.stats.blockHpMax > 0 ? `${(this.diffDef.parry * this.perks.parryWindowMul).toFixed(2)}s` : ""],
+        ["Guard drain", this.perks.guardDrainMul < 1 ? `−${Math.round((1 - this.perks.guardDrainMul) * 100)}%` : ""],
+        ["Thorns", this.perks.thorns > 0 ? `${Math.round(this.perks.thorns * 100)}%` : ""],
+        ["Shrug-off chance", this.perks.shrugStacks > 0 ? `${Math.round(this.shrugChance() * 100)}%` : ""],
+        ["Riposte", this.perks.riposte > 0 ? `${Math.round(this.perks.riposte * 100)}% dmg` : ""],
+        ["Damage-reduction cap", `${Math.round(this.diffDef.drCap * 100)}%`],
         ["Heal on kill", this.perks.healOnKill > 0 ? `+${fmtNum(this.perks.healOnKill)}` : ""],
         ["Heal per wave", this.perks.healBetweenWaves > 0 ? `+${fmtNum(this.perks.healBetweenWaves)}` : ""],
         ["Stealth-kill heal", this.perks.stealthHeal > 0 ? `+${fmtNum(this.perks.stealthHeal)}` : ""],
@@ -6162,6 +6222,68 @@ export class GhostGame {
   // block button held), has a shield equipped, and still has block-HP.
   isBlocking(): boolean {
     return this.input.blockHeld && this.hasBlockWeapon() && this.stats.blockHp > 0;
+  }
+  // ── DEFENSE (3.23) ──
+  private wasBlocking = false;
+  private blockRaisedAt = -99;
+  private parryReadyAt = 0;
+  get diffDef() { return DIFFICULTIES[this.difficulty] ?? DIFFICULTIES.normal; }
+  /** True while a freshly raised shield is inside its parry window. */
+  inParryWindow(): boolean {
+    return this.isBlocking() && this.elapsed - this.blockRaisedAt <= this.diffDef.parry * this.perks.parryWindowMul;
+  }
+  /** Chance to shrug off a hit entirely (diminishing: 8%, 15%, 22%… capped at 30%). */
+  shrugChance(): number { return Math.min(0.3, 1 - Math.pow(0.92, this.perks.shrugStacks)); }
+  /** POISE (3.23): stagger bar. Size = type × body size × difficulty. */
+  private poiseMaxFor(e: Enemy): number {
+    const kind = e.archetype === "final" ? 4 : e.isBoss ? 3 : e.archetype === "heavy" ? 2 : e.archetype === "shielded" ? 1.8 : e.affixes ? 1.5 : 1;
+    return (8 + e.size * 0.8) * kind * this.diffDef.poise;
+  }
+  private hitPoise(e: Enemy, amount: number) {
+    if (e.state === "dead" || amount <= 0) return;
+    if (e.poiseMax === undefined) { e.poiseMax = this.poiseMaxFor(e); e.poise = e.poiseMax; e.poiseAt = this.elapsed; }
+    // Regen: after 1.5s without poise damage, refill 25% of the bar per second.
+    const idle = this.elapsed - (e.poiseAt ?? this.elapsed) - 1.5;
+    if (idle > 0) e.poise = Math.min(e.poiseMax, (e.poise ?? e.poiseMax) + idle * 0.25 * e.poiseMax);
+    e.poiseAt = this.elapsed;
+    e.poise = (e.poise ?? e.poiseMax) - amount;
+    if (e.poise > 0) return;
+    // Broken!
+    const boss = e.isBoss || e.archetype === "final";
+    e.stunTimer = Math.max(e.stunTimer, boss ? 0.9 : e.archetype === "heavy" ? 1.1 : 1.4);
+    if (boss) e.poiseMax *= 1.25;   // each break makes the next one harder (no stun-locking bosses)
+    e.poise = e.poiseMax;
+    e.hitFlash = 1;
+    this.spawnFloatText(e.pos, "Stagger!", { color: "hsl(40 95% 70%)", size: 13, vy: -60 });
+    this.fx.shockwave(e.pos.x, e.pos.y, e.size + 16, { hue: 40, light: 80, life: 0.25, width: 3 });
+  }
+
+  /** Riposte perk: a parry releases a shockwave that hits and staggers nearby foes. */
+  private riposteBurst() {
+    const p = this.player.pos, R = 120 * this.areaMul();
+    this.fx.shockwave(p.x, p.y, R, { hue: 45, light: 75, life: 0.35, width: 5 });
+    this.dmgSrcOverride = "Riposte";
+    try {
+      for (const e of this.enemies) {
+        if (e.state === "dead") continue;
+        const dx = e.pos.x - p.x, dy = e.pos.y - p.y;
+        if (Math.hypot(dx, dy) > R + e.size) continue;
+        this.dealDamage(e, this.perks.damage * this.perks.riposte, Math.atan2(dy, dx), 200);
+      }
+    } finally { this.dmgSrcOverride = null; }
+  }
+  /** Thorns / parry reflect: hurt the attacker by a share of its NORMAL hit (before difficulty),
+   *  so harder difficulties don't make reflect stronger. Bosses lose at most thornsBoss of max HP. */
+  private reflectDamage(e: Enemy | null, share: number, label: string) {
+    if (!e || e.state === "dead" || share <= 0) return;
+    const D = this.diffDef;
+    let dmg = Math.max(1, Math.round((e.damage / Math.max(0.1, D.dmg)) * share * this.perks.classDamageMul));
+    if (e.isBoss || e.archetype === "final") dmg = Math.min(dmg, Math.max(1, Math.round(e.maxHp * D.thornsBoss)));
+    e.hp -= dmg;
+    this.trackDealt(label, dmg);
+    e.hitFlash = 1;
+    this.spawnFloatText(e.pos, `${dmg}`, { color: "hsl(28 80% 65%)", size: 13 });
+    if (e.hp <= 0) this.killEnemy(e, "honor");
   }
   // Generic dispatch (used by mobile ability buttons)
   triggerAbility(id: string) {
@@ -6702,6 +6824,13 @@ export class GhostGame {
       case "swift_step": this.perks.speedMul *= 1.12; break;
       case "ghost_step": this.perks.stealthRangeMul *= 1.5; break;
       case "perfect_guard": this.perks.parryWindowMul *= 1.4; break;
+      case "iron_wall": this.perks.blockHpBase += 20; this.perks.blockRegen += 1; break;
+      case "steady_guard": this.perks.guardDrainMul *= 0.6; break;
+      case "thorn_mail": this.perks.thorns = Math.min(THORNS_MAX, this.perks.thorns + 0.25); break;
+      case "bramble_armor": this.perks.thorns = Math.min(THORNS_MAX, this.perks.thorns + 0.5); break;
+      case "stone_ward": this.perks.shrugStacks += 1; break;
+      case "riposte": this.perks.riposte += 1.5; break;
+      case "frozen_guard": this.perks.guardSlow = true; break;
       case "vampire": this.perks.healOnKill += 2; break;
       case "exec_parry": this.perks.parryDamage += 3; break;
       case "second_wind": {
@@ -6843,6 +6972,13 @@ export class GhostGame {
       if ((p.id === "deep_freeze" || p.id === "winters_heart") && !(this.perks.frostChance > 0)) return false;
       if ((p.id === "deep_freeze" && this.perks.deepFreeze) || (p.id === "winters_heart" && this.perks.wintersHeart)) return false;
       if (this.perks.banished.includes(p.id)) return false;   // banished this run
+      // DEFENSE (3.23): guard cards only once you can block; caps hide maxed lines.
+      const canBlock = this.perks.blockHpBase > 0 || this.stats.blockHpMax > 0;
+      if ((p.id === "steady_guard" || p.id === "riposte" || p.id === "frozen_guard") && !canBlock) return false;
+      if (p.id === "steady_guard" && this.perks.guardDrainMul < 0.3) return false;
+      if (p.id === "frozen_guard" && this.perks.guardSlow) return false;
+      if ((p.id === "thorn_mail" || p.id === "bramble_armor") && this.perks.thorns >= THORNS_MAX - 1e-6) return false;
+      if (p.id === "stone_ward" && this.shrugChance() >= 0.3 - 1e-6) return false;
       if (p.id === "wave_clear" && this.vr("no_rest")) return false;
       const up = ULT_PERK_BY_ID[p.id];
       if (up && up.cls && up.cls !== this.stats.classId) return false;     // class ult perks: own class only
@@ -7201,10 +7337,15 @@ export class GhostGame {
     const blocking = this.isBlocking();
     if (blocking) {
       // Passive drain so the player can't perma-block.
-      this.stats.blockHp = Math.max(0, this.stats.blockHp - 6 * dt);
-      // Continuous i-frames as long as blockHp lasts. Reapplied each frame.
-      p.invuln = Math.max(p.invuln, 0.08);
+      this.stats.blockHp = Math.max(0, this.stats.blockHp - 6 * this.perks.guardDrainMul * dt);
+      // 3.23 DEFENSE: a raised shield no longer makes you invulnerable. It stops a share of each
+      // hit (DIFFICULTIES.guard); only a parry (raising it just before the hit) stops all of it.
+      if (!this.wasBlocking && this.elapsed >= this.parryReadyAt) {
+        this.blockRaisedAt = this.elapsed;
+        this.parryReadyAt = this.elapsed + PARRY_RELOCK;   // raise-spam gets no new window
+      }
     }
+    this.wasBlocking = blocking;
     // While mid-swing the player keeps most of their momentum (87%) instead
     // of grinding to a near-stop — feels much better when chaining attacks.
     if (this.isClass("tetsubo")) this.playerRoot = 0;   // SIGNATURE Unstoppable
@@ -8028,14 +8169,15 @@ export class GhostGame {
     // Damage→hitstun: bigger hits stun longer, scaled gently.
     const dmgScale = 1 + Math.min(2, dmg / 30);
     const resist = Math.max(0, Math.min(0.98, e.hitstunResist ?? 0));
-    // Halve baseline + diminishing returns + hard cap so heavy weapons
-    // (tetsubō, shield bash) can no longer perma-lock enemies.
-    let raw = baseHitstun * 0.5 * dmgScale * (1 - resist) * (this.perks.hitstunMul ?? 1);
+    // 3.23 POISE: every hit gives a small flinch (light weapons barely, heavy weapons more), and
+    // also chips a stagger bar sized by the foe's type, size and the difficulty. Heavy weapons
+    // empty it fast; when it breaks the foe is properly stunned. Bosses' bars grow after each break.
+    let raw = baseHitstun * 0.35 * dmgScale * (1 - resist) * (this.perks.hitstunMul ?? 1);
     const existing = e.stunTimer;
-    if (existing > 0.25) raw *= 1 / (1 + (existing - 0.25) * 2.5);
-    const cap = e.isBoss ? 0.45 : 0.7;
-    const stunApplied = Math.min(cap, existing + raw);
-    e.stunTimer = Math.max(e.stunTimer, stunApplied);
+    if (existing > 0.2) raw *= 1 / (1 + (existing - 0.2) * 2.5);
+    const cap = e.isBoss ? 0.25 : 0.45;
+    e.stunTimer = Math.max(e.stunTimer, Math.min(cap, existing + raw));
+    if (!ultTick) this.hitPoise(e, baseHitstun * dmgScale * (this.perks.hitstunMul ?? 1) * POISE_PER_STUN);
     const kb = knockback * this.perks.knockbackMul;
     e.vel.x = Math.cos(ang) * kb;
     e.vel.y = Math.sin(ang) * kb;
@@ -8182,33 +8324,53 @@ export class GhostGame {
       this.flash("Deflected!");
       return;
     }
-    // ===== Phase 2 — Block check =====
-    // Block soaks damage up to what's left in the pool; any overflow goes
-    // through to HP. (It used to absorb the WHOLE hit if even 0.01 block
-    // remained, and regen during the i-frames refilled that sliver — so
-    // block classes like Sohei were effectively invincible.)
+    const D = this.diffDef;
+    // ===== DEFENSE (3.23) — Parry: a shield raised just before the hit stops all of it =====
+    if (this.inParryWindow()) {
+      this.parryReadyAt = this.elapsed;   // a successful parry lets you parry again right away
+      this.player.invuln = Math.max(this.player.invuln, 0.25);
+      this.player.hitFlash = 0.4;
+      this.cameraShake = Math.max(this.cameraShake, 0.2);
+      this.hitstop = Math.max(this.hitstop, 0.06);
+      this.spawnFloatText(this.player.pos, "Parry!", { color: "hsl(48 100% 72%)", size: 15, vy: -70 });
+      audio.play("parry");
+      audio.play("armorRing");
+      this.chargeFromDealt(1.5);
+      if (e && e.state !== "dead") {
+        this.reflectDamage(e, 1 + this.perks.thorns, "Parry");
+        e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.35 : 0.9);
+        if (this.perks.guardSlow) e.slowRemaining = Math.max(e.slowRemaining, 2);
+      }
+      if (this.perks.riposte > 0) this.riposteBurst();
+      return;
+    }
+    // ===== DEFENSE (3.23) — Shrug it off (Stone Ward items) =====
+    if (this.perks.shrugStacks > 0 && Math.random() < this.shrugChance()) {
+      this.player.invuln = Math.max(this.player.invuln, 0.2);
+      this.spawnFloatText(this.player.pos, "Shrugged off", { color: "hsl(200 40% 80%)", size: 12, vy: -60 });
+      audio.play("armorRing");
+      return;
+    }
+    // ===== Phase 2 — Block check (3.23: a share of the hit, never all of it) =====
+    // A raised shield stops DIFFICULTIES.guard of the hit; an unraised one still soaks
+    // PASSIVE_GUARD of that from the block pool. Whatever the pool can't cover goes through.
     const incoming = Math.max(1, Math.round(this.scaleEnemyDamage(baseDamage)));
     let blockedShare = 0;
+    const raised = this.isBlocking();
     if (this.stats.blockHpMax > 0 && this.stats.blockHp >= 1) {
-      const soak = Math.min(this.stats.blockHp, incoming);
+      const want = incoming * D.guard * (raised ? 1 : PASSIVE_GUARD);
+      const soak = Math.min(this.stats.blockHp, want);
       this.stats.blockHp = Math.max(0, this.stats.blockHp - soak);
       this.blockRegenDelay = BLOCK_REGEN_DELAY;
       blockedShare = soak / incoming;
+      if (soak >= 1) {
+        this.spawnFloatText(this.player.pos, `Block ${Math.round(soak)}`, { color: "hsl(45 80% 75%)", size: 12 });
+        audio.play("armorRing");
+        if (raised && e && e.state !== "dead" && this.perks.guardSlow) e.slowRemaining = Math.max(e.slowRemaining, 2);
+      }
     }
-    if (blockedShare >= 1) {
-      this.player.invuln = Math.max(this.player.invuln, 0.25);
-      this.player.hitFlash = 0.4;
-      this.cameraShake = Math.max(this.cameraShake, 0.18);
-      this.spawnFloatText(this.player.pos, `Block ${incoming}`, {
-        color: "hsl(45 80% 75%)",
-        size: 12,
-      });
-      audio.play("parry");
-      audio.play("armorRing");
-      this.chargeFromDealt(1.2);   // 7.6: a deflect counts like ~1 grunt of damage
-      void e;
-      return;
-    }
+    // Thorns: attackers are hurt whether the hit lands or you block it (a blocked hit reflects half).
+    const thornsShare = this.perks.thorns * (blockedShare > 0 && raised ? 0.5 : 1);
     // ===== Phase C — Hatamoto golden shield: absorb the next hit, 10s ICD =====
     if (this.stats.classId === "hatamoto" && this.hatamotoShieldReady) {
       this.hatamotoShieldReady = false;
@@ -8238,8 +8400,11 @@ export class GhostGame {
     // (banner is temporary so it lives outside the cap).
     const bannerMul = this.ultBannerActive ? 0.7 : 1;
     const lastStandMul = this.perks.lastStand && this.player.hp / Math.max(1, this.player.maxHp) < 0.3 ? 0.8 : 1;
-    baseDamage = Math.max(1, Math.round(this.scaleEnemyDamage(baseDamage) * bannerMul * lastStandMul * this.commanderMul(e) * (1 - blockedShare)));
-    if (blockedShare > 0) this.spawnFloatText(this.player.pos, "Guard broken!", { color: "hsl(45 80% 75%)", size: 12, vy: -70 });
+    // DEFENSE (3.23): every reduction together (defense, perks, banner, Last Stand, guard) can remove
+    // at most DIFFICULTIES.drCap of the hit. Layers multiply, so without this tanks got near-immune.
+    const mitigation = Math.max(1 - D.drCap, this.mitigationMul() * bannerMul * lastStandMul * (1 - blockedShare));
+    baseDamage = Math.max(1, Math.round(this.scaleEnemyDamage(baseDamage, false) * mitigation * this.commanderMul(e)));
+    if (this.stats.blockHpMax > 0 && blockedShare > 0 && this.stats.blockHp < 1) this.spawnFloatText(this.player.pos, "Guard broken!", { color: "hsl(45 80% 75%)", size: 12, vy: -70 });
     // Shields soak damage first: Yamabushi's Mountain Prayer, then Iron Warden.
     if (this.evoShield + this.prayerShield > 0) {
       const soak = Math.min(this.evoShield + this.prayerShield, baseDamage);
@@ -8251,6 +8416,7 @@ export class GhostGame {
         this.player.invuln = Math.max(this.player.invuln, 0.3);
         this.spawnFloatText(this.player.pos, `Shield ${soak}`, { color: "hsl(45 90% 70%)", size: 12 });
         audio.play("armorRing");
+        this.reflectDamage(e, thornsShare, "Thorns");
         return;
       }
     }
@@ -8270,14 +8436,7 @@ export class GhostGame {
       e.hp = Math.min(e.maxHp, e.hp + heal);
       this.spawnFloatText(e.pos, `+${fmtNum(heal)}`, { color: "hsl(345 80% 65%)", size: 12 });
     }
-    if (this.stats.classId === "sohei" && e && e.state !== "dead") {
-      const thorns = Math.max(1, Math.round(baseDamage * 0.6));
-      e.hp -= thorns;
-      this.trackDealt("Thorns", thorns);
-      e.hitFlash = 1;
-      this.spawnFloatText(e.pos, `${thorns}`, { color: "hsl(28 80% 65%)", size: 13 });
-      if (e.hp <= 0) this.killEnemy(e, "honor");
-    }
+    this.reflectDamage(e, thornsShare, "Thorns");
     // Damage taken — red float text above the player.
     this.spawnFloatText(this.player.pos, `-${Math.max(1, Math.round(baseDamage))}`, {
       color: "hsl(358 90% 65%)",
@@ -16581,6 +16740,9 @@ export class GhostGame {
       case "heal_half":
         this.healPlayer(Math.floor(p.maxHp * 0.4));
         break;
+      case "shop_bramble_charm": this.perks.thorns = Math.min(THORNS_MAX, this.perks.thorns + 0.2); break;
+      case "shop_stone_amulet": this.perks.shrugStacks += 1; break;
+      case "shop_lacquer_guard": this.perks.blockHpBase += 25; this.perks.blockRegen += 1; break;
       // ===== Stats rework — rarity-tiered upgrades =====
       case "hp_common":
         this.perks.maxHpBonus = Math.round(this.perks.maxHpBonus + (100 + this.perks.maxHpBonus) * 0.06);   // 7.4: was 10%
